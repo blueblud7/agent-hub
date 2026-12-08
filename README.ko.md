@@ -2,6 +2,10 @@
 
 [English](README.md)
 
+![Agent Hub](docs/screenshot.png)
+
+> 상태: **alpha**, 개발자용. 요구 사항: Node 20+, macOS(테스트됨)/Linux, 원격 서버의 tmux, 사용하는 에이전트 CLI.
+
 Claude Code · Codex · agy · SSH 원격 세션 · claude.ai 같은 웹 세션을 한 화면에서.
 
 ```bash
@@ -72,3 +76,18 @@ npm start
 - `main.js` — pty/SSH 실행, 훅 서버, 상태 추적, 알림·Dock 배지
 - `renderer.js` — 타일, 인박스 카드, 브로드캐스트, 단축키
 - 스모크 테스트: `AGENT_HUB_SMOKE=/tmp/shot.png npx electron .`
+
+## 보안
+- 훅 서버는 `127.0.0.1`에서만 받고, 프로필마다 만든 토큰이 없으면 403으로 거부합니다.
+- 토큰은 로컬과 접속한 서버의 `~/.agent-hub/hook-<포트>`(권한 600)에만 있고, 훅은 `curl -H @파일`로 읽어서 공유 서버의 다른 사용자가 `ps`로 볼 수 없습니다.
+- 협업 룸에서 파일 수정은 Builder만, "Allow edits"를 켰을 때만. 테스트 러너 외 셸 명령은 막혀 있습니다.
+
+## 개발
+```bash
+npm test        # 화면 인식 테스트 (Electron 없이 실행)
+npm run dev     # 훅 페이로드를 콘솔에 출력
+```
+CLI 업데이트로 감지가 깨지면 새 화면을 `test/fixtures/`에 저장하고 `test/screen.test.js`에 케이스를 추가한 뒤 `lib/screen.js`를 고치면 됩니다.
+
+## 라이선스
+MIT

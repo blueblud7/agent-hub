@@ -1,0 +1,14 @@
+❯ notes.txt 파일을 만들고 내용은 test 한 줄로 해줘. 다른 건 하지 마.
+
+⏺ Write(notes.txt)
+  ⎿  Wrote 1 line to notes.txt
+      1 test
+
+⏺ notes.txt를 만들었고, 내용은 test 한 줄입니다.
+
+✻ Crunched for 2s · done 1:19 PM
+
+────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

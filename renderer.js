@@ -7,7 +7,7 @@ const AGENT_LABEL = { ollama: 'Ollama', claude: 'Claude Code', codex: 'Codex', a
 const STATE_KEY = { starting: 'Starting', working: 'Working', waiting: 'Needs input', idle: 'Idle', exited: 'Exited', stopped: 'Stopped', web: 'Web' };
 const stateLabel = st => t(STATE_KEY[st] || st);
 
-// ---------- 테마 ----------
+// ---------- themes ----------
 const ANSI_DARK = { black: '#1d1f24', red: '#e06c75', green: '#98c379', yellow: '#e5c07b', blue: '#61afef', magenta: '#c678dd', cyan: '#56b6c2', white: '#c8ccd4',
   brightBlack: '#5c6370', brightRed: '#ef8a91', brightGreen: '#b5e08e', brightYellow: '#f0d197', brightBlue: '#84c2f5', brightMagenta: '#d69be6', brightCyan: '#7fd0db', brightWhite: '#ffffff' };
 const THEMES = {
@@ -26,9 +26,9 @@ const THEMES = {
 const AGENT_THEME = { claude: 'claude', codex: 'codex', agy: 'agy', ollama: 'ollama', shell: 'ocean', custom: 'mono' };
 const themeOf = s => THEMES[s.theme] || THEMES[AGENT_THEME[s.agent]] || THEMES.ocean;
 
-// t() 가 루프 변수(t)에 가려지는 곳에서 쓰는 별칭
+// alias for t() where a loop variable named t shadows it
 const tr = (s, v) => t(s, v);
-// main 프로세스가 보내는 상태 설명(영어)을 현재 언어로
+// translate state details sent by the main process (English) into the current language
 function detailText(d) {
   if (!d) return '';
   const m = /^(.*) — permission request$/.exec(d);
@@ -52,9 +52,9 @@ const uid = () => Math.random().toString(36).slice(2, 8);
 const persist = () => window.hub.saveSessions(sessions);
 const isTerm = s => s.kind === 'local' || s.kind === 'ssh';
 
-// ---------- 초기화 ----------
+// ---------- init ----------
 (async function init() {
-  // rooms.js / usage-ui.js 까지 다 로드된 뒤에 저장된 세션을 복원
+  // restore saved sessions only after rooms.js / usage-ui.js have loaded
   if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r));
   const info = await window.hub.init();
   sessions = info.sessions;
@@ -70,7 +70,7 @@ const isTerm = s => s.kind === 'local' || s.kind === 'ssh';
   render();
 })();
 
-// ---------- 타일 ----------
+// ---------- tiles ----------
 function createTile(s, { autostart }) {
   const tile = el('div', 'tile');
   tile.dataset.id = s.id;
@@ -215,7 +215,7 @@ function removeSession(id) {
   applyLayout(); render();
 }
 
-// ---------- 포커스 / 레이아웃 ----------
+// ---------- focus / layout ----------
 function setFocus(id, { fromUser = false, reveal = false } = {}) {
   if (!views.has(id)) return;
   const changed = focusedId !== id;
@@ -260,10 +260,10 @@ document.querySelectorAll('.layout-switch button').forEach(b => b.onclick = () =
 });
 $('#auto-follow').onchange = e => { autoFollow = e.target.checked; localStorage.setItem('autoFollow', autoFollow ? '1' : '0'); };
 
-// ---------- 상태 이벤트 ----------
+// ---------- state events ----------
 window.hub.on('pty:data', ({ id, data }) => {
   const v = views.get(id);
-  // xterm은 비동기로 파싱하므로 파싱이 끝난 뒤 카드 미리보기를 갱신
+  // xterm parses asynchronously: refresh the card preview once parsing is done
   v?.term?.write(data, () => { if (inbox.has(id)) schedulePreview(id); });
 });
 window.hub.on('pty:exit', ({ id, exitCode }) => {
@@ -288,7 +288,7 @@ window.hub.on('status', ({ id, state, detail }) => {
     inbox.set(id, { kind: 'waiting', detail, ts: now });
     follow(id);
   } else if (state === 'idle' && prev === 'working') {
-    // 시작 직후 첫 idle과 짧은 출력은 '작업 끝'으로 치지 않음
+    // the first idle after start and short bursts don't count as 'finished'
     const meaningful = st.hook || (now - (st.startedAt || 0) > 15000 && now - (st.workSince || now) > 8000);
     const watching = focusedId === id && document.hasFocus() && now - lastTypedAt < 60000;
     if (meaningful && !watching)
@@ -300,14 +300,14 @@ window.hub.on('status', ({ id, state, detail }) => {
 });
 window.hub.on('focus-session', id => { if (layout !== 'focus') layout = 'focus'; setFocus(id, { reveal: true }); applyLayout(); });
 
-// 자동 전환: 타이핑 중(4초 이내)이면 뺏지 않는다
+// Auto-follow: never steal focus while the user typed in the last 4 s
 function follow(id) {
   if (!autoFollow || focusedId === id) return;
   if (Date.now() - lastTypedAt < 4000) return;
   setFocus(id, { reveal: true });
 }
 
-// ---------- 렌더 ----------
+// ---------- render ----------
 function render() { renderSidebar(); renderInbox(); renderTargets(); renderTiles(); }
 
 function renderTiles() {
@@ -357,7 +357,7 @@ function renderTargets() {
   for (const s of terms) {
     const running = views.get(s.id)?.running;
     const lab = el('label', 'tgt' + (running ? '' : ' off'));
-    // 새로 실행된 에이전트 세션은 기본 체크, 이후엔 사용자가 고른 대로 유지
+    // newly started agent sessions are checked by default; after that keep the user's choice
     const checked = seen.has(s.id) ? prev.has(s.id) : s.agent !== 'shell';
     lab.innerHTML = `<input type="checkbox" value="${s.id}" ${checked ? 'checked' : ''} ${running ? '' : 'disabled'}> ${esc(s.name)}`;
     box.appendChild(lab);
@@ -365,67 +365,21 @@ function renderTargets() {
   $('#broadcast').hidden = terms.length === 0;
 }
 
-// ---------- 인박스 카드 ----------
+// ---------- inbox cards ----------
+function screenLines(term, max) {
+  const b = term.buffer.active, out = [];
+  for (let y = Math.max(0, b.length - max); y < b.length; y++) out.push(b.getLine(y)?.translateToString(true) ?? '');
+  return out;
+}
+// Read to the very bottom (below the cursor) so the input box and status lines can be trimmed.
 function tailLines(id, n = 14) {
   const term = views.get(id)?.term; if (!term) return roomPreview(id);
-  const buf = term.buffer.active;
-  const end = buf.length - 1;   // 커서 아래(입력 박스 하단·상태줄)까지 읽어야 잘라낼 수 있음
-  const lines = [];
-  for (let y = end; y >= 0 && lines.length < n + 40; y--) lines.unshift(buf.getLine(y)?.translateToString(true) ?? '');
-  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-  // tmux 상태줄 제거 ([세션]0:bash* "host" 13:25 08-Dec-26)
-  while (lines.length && /^\[[^\]]+\].*\d{1,2}:\d{2}/.test(lines[lines.length - 1])) lines.pop();
-  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-  // Claude/Codex 하단 입력 박스(── ❯ ──)와 그 아래 상태줄은 잘라내서 실제 응답이 보이게
-  const SEP = /^\s*[─━]{8,}\s*$/;
-  for (let i = lines.length - 1, seen = 0; i >= 0; i--) {
-    if (SEP.test(lines[i]) && ++seen === 2) {
-      const box = lines.slice(i + 1).join('\n');
-      if (/^\s*[❯›>]/m.test(box) && !parseMenuFrom(lines.slice(i))) lines.length = i;
-      break;
-    }
-  }
-  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-  // 빈 줄 연속 압축
-  const out = [];
-  for (const l of lines) if (l.trim() || (out.length && out[out.length - 1].trim())) out.push(l);
-  return out.slice(-n).join('\n');
+  return Screen.previewTail(screenLines(term, n + 40), n);
 }
-
-// 화면에서 선택 메뉴(❯ / › 표시가 있는 옵션 목록)를 읽어 버튼으로 만든다
+// The selection menu currently on screen, as { opts, cur } (see lib/screen.js).
 function parseMenu(id) {
   const term = views.get(id)?.term; if (!term) return null;
-  const b = term.buffer.active;
-  const end = b.length - 1;
-  const lines = [];
-  for (let y = Math.max(0, end - 40); y <= end; y++) lines.push(b.getLine(y)?.translateToString(true) ?? '');
-  return parseMenuFrom(lines);
-}
-function parseMenuFrom(lines) {
-  const MARK = /^(\s*)[❯›>]\s+(\S.*)$/;
-  let at = -1;
-  for (let i = lines.length - 1; i >= 0; i--) if (MARK.test(lines[i])) { at = i; break; }
-  if (at < 0) return null;
-  const [, ind] = lines[at].match(MARK);
-  const col = ind.length + 2;                    // 옵션 텍스트가 시작하는 열
-  const indent = l => l.search(/\S/);
-  const stop = l => !l.trim() || /Enter to|Esc to|Tab to|^\s*[─━-]{3,}/.test(l);
-  const isStart = l => !stop(l) && (MARK.test(l) || Math.abs(indent(l) - col) <= 1);
-  const isCont = l => !stop(l) && !MARK.test(l) && indent(l) > col + 1; // 줄바꿈된 옵션의 연속 줄
-  let s = at;
-  while (s > 0 && (isStart(lines[s - 1]) || isCont(lines[s - 1]))) s--;
-  while (s < at && !isStart(lines[s])) s++;
-  // Claude 입력창(── 바로 아래의 ❯ 줄)은 메뉴가 아님
-  if (s > 0 && /^\s*[─━]{8,}\s*$/.test(lines[s - 1])) return null;
-  const opts = []; let cur = -1;
-  for (let i = s; i < lines.length; i++) {
-    const l = lines[i];
-    if (isStart(l)) { if (i === at) cur = opts.length; opts.push(l.replace(MARK, '$2').trim()); }
-    else if (isCont(l) && opts.length) opts[opts.length - 1] += ' ' + l.trim();
-    else if (i > at) break;
-  }
-  if (opts.length < 2 || opts.length > 9) return null;
-  return { opts, cur };
+  return Screen.parseMenu(screenLines(term, 41));
 }
 
 async function chooseOption(id, idx) {
@@ -440,7 +394,7 @@ async function chooseOption(id, idx) {
 
 function renderQuick(card, id) {
   const box = card.querySelector('.c-opts'); if (!box) return;
-  if (!views.get(id)?.term) { box.innerHTML = ''; return; }   // 룸 카드는 텍스트 답장만
+  if (!views.get(id)?.term) { box.innerHTML = ''; return; }   // room cards only take text replies
   const m = parseMenu(id);
   const sig = m ? m.opts.join('|') + '#' + m.cur : '';
   if (box.dataset.sig === sig) return;
@@ -475,7 +429,7 @@ function renderInbox() {
   $('#inbox-count').dataset.hot = items.some(([, x]) => x.kind === 'waiting') ? '1' : '';
   $('#inbox-empty').hidden = items.length > 0;
 
-  // 입력 중인 카드의 텍스트를 날리지 않도록 기존 카드는 재사용
+  // reuse existing cards so a half-typed reply is not lost
   const keep = new Set(items.map(([id]) => id));
   cards.querySelectorAll('.card').forEach(c => { if (!keep.has(c.dataset.id)) c.remove(); });
 
@@ -555,7 +509,7 @@ function autoGrow(ta) {
   ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; });
 }
 
-// ---------- 브로드캐스트 ----------
+// ---------- broadcast ----------
 autoGrow($('#bc-input'));
 function broadcast() {
   const text = $('#bc-input').value.trim(); if (!text) return;
@@ -567,7 +521,7 @@ function broadcast() {
 $('#bc-send').onclick = broadcast;
 $('#bc-input').addEventListener('keydown', e => { if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); broadcast(); } });
 
-// ---------- 단축키 ----------
+// ---------- shortcuts ----------
 window.addEventListener('keydown', e => {
   if (!e.metaKey) return;
   if (/^[1-9]$/.test(e.key)) {
@@ -580,7 +534,7 @@ window.addEventListener('keydown', e => {
   } else if (e.key === 'n' || e.key === 't') { e.preventDefault(); openDialog(); }
 }, true);
 
-// ---------- 새 세션 다이얼로그 ----------
+// ---------- new-session dialog ----------
 const dlg = $('#dlg'), form = $('#dlg-form');
 let kind = 'local';
 function syncDialog() {
@@ -650,7 +604,7 @@ function addSession(s) {
   applyLayout(); render();
 }
 
-// ---------- 서버 탐색 ----------
+// ---------- server discovery ----------
 const disc = $('#disc');
 function openDiscovery(preHost) {
   const servers = [...new Set(hosts.map(h => h.hostname))];
@@ -692,7 +646,7 @@ async function probe(hn) {
       rows.appendChild(row);
     }
     for (const p of r.procs) {
-      if (p.inTmux) continue; // tmux 안의 프로세스는 위 tmux 세션으로 붙으면 됨
+      if (p.inTmux) continue; // processes inside tmux are reachable through the tmux session above
       const agent = /(^|\/)codex/.test(p.args) ? 'codex' : /(^|\/)agy/.test(p.args) ? 'agy' : 'claude';
       const folder = p.cwd.split('/').filter(Boolean).pop() || '~';
       const row = el('div', 'row');
@@ -727,7 +681,7 @@ async function probe(hn) {
 const slugify = s => (s.name || s.id).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || s.id;
 
 
-// ---------- 언어 ----------
+// ---------- language ----------
 function setLang(lang) {
   LANG = lang;
   try { localStorage.setItem('lang', lang); } catch {}
@@ -736,7 +690,7 @@ function setLang(lang) {
   document.querySelectorAll('.lang-switch button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
   $('#f-theme').innerHTML = `<option value="">${esc(t('Agent default'))}</option>` + Object.entries(THEMES).map(([k, th]) => `<option value="${k}">${esc(th.label)}</option>`).join('');
   for (const s of sessions) { const v = views.get(s.id); if (v?.overlay) v.overlay.querySelector('.ov-sub').textContent = startHint(s); }
-  $('#cards').innerHTML = '';   // 카드는 다시 그림
+  $('#cards').innerHTML = '';   // cards are rebuilt
   render();
   if (typeof renderUsage === 'function') renderUsage();
 }

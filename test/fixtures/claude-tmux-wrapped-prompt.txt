@@ -1,0 +1,10 @@
+● Login expired · Please run /login
+
+✻ Brewed for 0s · done 1:22 PM
+
+────────────────────────────────────────────────────────────────────────
+❯ remote.txt 파일을 만들고 내용은 hello 한 줄로
+  해줘. 다른 건 하지 마.
+────────────────────────────────────────────────────────────────────────
+                                   Not logged in · Run /login
+[hub-claud0:bash*                                   "devbox" 13:24 08-Dec-26

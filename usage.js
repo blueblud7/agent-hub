@@ -4,6 +4,7 @@
 // We open each CLI in a hidden terminal, run that command, render the screen with a headless
 // xterm and read the numbers. No tokens or credentials are touched, and no model call is made.
 const pty = require('node-pty');
+const Screen = require('./lib/screen');
 const { execFile } = require('child_process');
 const { Terminal } = require('@xterm/headless');
 const os = require('os');
@@ -25,38 +26,9 @@ function screen(term) {
   return out;
 }
 
-// Claude:  "Current week (all models)" / "████▌  89% used" / "Resets Dec 11 at 12am (…)"
-function parseClaude(lines) {
-  const items = [];
-  for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/(\d{1,3})%\s*used/);
-    if (!m) continue;
-    let label = '';
-    for (let k = i - 1; k >= Math.max(0, i - 3); k--) {
-      const l = lines[k].trim();
-      if (l && !/[█▌▏▎▍▋▊▉░]/.test(l) && !/%\s*used/.test(l)) { label = l; break; }
-    }
-    const next = (lines[i + 1] || '').trim();
-    const used = Math.min(100, Number(m[1]));
-    items.push({ label: label.replace(/^Current\s+/i, ''), used, left: 100 - used, resets: /^Resets/i.test(next) ? next.replace(/^Resets\s*/i, '') : '' });
-  }
-  return items;
-}
-
-// Codex:  "5h limit:   [████░░] 83% left (resets 6:27 PM)"
-function parseCodex(lines) {
-  const items = [];
-  for (const l of lines) {
-    const m = l.match(/^\s*([\w\s]*limit):\s*\[[^\]]*\]\s*(\d{1,3})%\s*left(?:\s*\(resets\s*([^)]*)\))?/i);
-    if (m) { const left = Number(m[2]); items.push({ label: m[1].trim(), used: 100 - left, left, resets: (m[3] || '').trim() }); }
-  }
-  const acct = lines.map(l => l.match(/^\s*Account:\s*(.+)$/)).find(Boolean);
-  return { items, account: acct ? acct[1].trim() : '' };
-}
-
 const PROBES = {
-  claude: { bin: 'claude', slash: '/usage', parse: lines => ({ items: parseClaude(lines) }), ready: /Current (week|session)|% used/ },
-  codex: { bin: 'codex', slash: '/status', parse: parseCodex, ready: /limit:\s*\[/ },
+  claude: { bin: 'claude', slash: '/usage', parse: Screen.parseClaudeUsage, ready: /Current (week|session)|% used/ },
+  codex: { bin: 'codex', slash: '/status', parse: Screen.parseCodexStatus, ready: /limit:\s*\[/ },
 };
 
 module.exports = function createUsage({ shell, ctl, rpath, scratchDir }) {
@@ -95,7 +67,7 @@ module.exports = function createUsage({ shell, ctl, rpath, scratchDir }) {
             setTimeout(() => p.write('\r'), 1300);
           }
           if (/Login expired|Not logged in|Please run \/login/i.test(text)) done({ key, kind, host, ok: false, error: 'login expired', at: Date.now() });
-          // 처음 보는 폴더의 신뢰 질문엔 답하지 않음 (원격 설정을 바꾸지 않도록)
+          // never answer a folder-trust prompt (that would change the account's settings)
           if (/trust this folder/i.test(text)) done({ key, kind, host, ok: false, error: 'folder not trusted', at: Date.now() });
           return;
         }
@@ -118,19 +90,7 @@ module.exports = function createUsage({ shell, ctl, rpath, scratchDir }) {
     const job = new Promise(resolve => {
       const cmd = host ? ['ssh', ['-o', 'BatchMode=yes', ...ctl, host, `${rpath}; agy usage`]] : [shell, ['-l', '-c', 'command agy usage']];
       execFile(cmd[0], cmd[1], { timeout: 40000 }, (err, out, errOut) => {
-        const items = [];
-        for (const line of String(out || '').split('\n')) {
-          const f = line.split('\t');
-          if (f.length < 3) continue;
-          const left = parseInt(f[2], 10);
-          if (Number.isNaN(left)) continue;
-          const when = f[3] && !/^1970/.test(f[3]) ? new Date(f[3]) : null;
-          items.push({
-            label: `${f[0].replace(/\s*Models?$/i, '')} · ${f[1].replace(/\s*Limit Remaining/i, '').replace('Five Hour', '5h')}`,
-            used: 100 - left, left,
-            resets: when && !isNaN(when) ? when.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '',
-          });
-        }
+        const { items } = Screen.parseAgyUsage(out || '');
         resolve({ key, kind: 'agy', host, ok: items.length > 0, items, error: items.length ? '' : String(errOut || err?.message || 'no data').trim().split('\n').pop().slice(0, 160), at: Date.now() });
       });
     }).then(r => { cache.set(key, r); inflight.delete(key); return r; });

@@ -29,7 +29,7 @@ kbd { font: 10px "SF Mono", Menlo, monospace; color: var(--muted); border: 1px s
 [hidden] { display: none !important; }
 .spacer { flex: 1; }
 
-/* ---------- 상태 점 ---------- */
+/* ---------- state dots ---------- */
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); flex: none; }
 [data-state="working"] .dot, .pill.working { --c: var(--working); }
 [data-state="working"] .dot { background: var(--working); box-shadow: 0 0 0 0 #3fb95066; animation: pulse 1.4s infinite; }
@@ -40,7 +40,7 @@ kbd { font: 10px "SF Mono", Menlo, monospace; color: var(--muted); border: 1px s
 [data-state="web"] .dot { background: #a371f7; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 #3fb95077; } 70% { box-shadow: 0 0 0 6px #3fb95000; } 100% { box-shadow: 0 0 0 0 #3fb95000; } }
 
-/* ---------- 사이드바 ---------- */
+/* ---------- sidebar ---------- */
 #sidebar { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 46px 12px 12px; gap: 10px; -webkit-app-region: drag; min-height: 0; }
 #sidebar > * { -webkit-app-region: no-drag; }
 .brand { font-weight: 700; font-size: 15px; letter-spacing: -.2px; padding: 0 4px; -webkit-app-region: drag; }
@@ -69,7 +69,7 @@ kbd { font: 10px "SF Mono", Menlo, monospace; color: var(--muted); border: 1px s
 .layout-switch button.active { background: #262d38; border-color: #3a424e; }
 .foot { font: 10.5px "SF Mono", Menlo, monospace; color: var(--off); padding: 0 4px; }
 
-/* ---------- 메인 / 타일 ---------- */
+/* ---------- main / tiles ---------- */
 main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
 #tiles { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 10px; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); grid-auto-rows: minmax(260px, 1fr); overflow: auto; }
 #tiles[data-layout="focus"] { grid-template-columns: 1fr; grid-auto-rows: 1fr; }
@@ -94,7 +94,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; posit
 .empty-title { font-size: 20px; font-weight: 700; }
 .empty-sub { color: var(--muted); max-width: 420px; }
 
-/* ---------- 브로드캐스트 ---------- */
+/* ---------- broadcast ---------- */
 #broadcast { border-top: 1px solid var(--line); background: var(--panel); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 .bc-targets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
 .bc-label { color: var(--muted); font-size: 11px; margin-right: 2px; }
@@ -105,7 +105,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; posit
 textarea { flex: 1; resize: none; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; outline: none; }
 textarea:focus { border-color: #4a5462; }
 
-/* ---------- 인박스 ---------- */
+/* ---------- inbox ---------- */
 #inbox { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .inbox-head { display: flex; align-items: center; gap: 8px; padding: 18px 14px 10px; font-weight: 700; -webkit-app-region: drag; }
 .count { font-size: 11px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 99px; padding: 0 8px; color: var(--muted); }
@@ -133,7 +133,7 @@ textarea:focus { border-color: #4a5462; }
 .q.ghost { background: transparent; color: var(--muted); }
 .c-reply textarea { width: 100%; font-size: 12.5px; }
 
-/* ---------- 다이얼로그 ---------- */
+/* ---------- dialogs ---------- */
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 20px; width: 460px; }
 dialog::backdrop { background: #0008; backdrop-filter: blur(2px); }
 dialog h2 { margin: 0 0 14px; font-size: 16px; }
@@ -149,7 +149,7 @@ dialog input:focus, dialog select:focus { border-color: #4a5462; }
 
 @media (max-width: 1200px) { body { grid-template-columns: 200px 1fr 300px; } }
 
-/* ---------- 테마 ---------- */
+/* ---------- themes ---------- */
 .tile { background: var(--t-bg, var(--term)); }
 .tile-head { box-shadow: inset 0 2px 0 var(--t-accent, transparent); }
 .tile .t-name { color: var(--t-accent, var(--text)); }
@@ -167,7 +167,7 @@ dialog input:focus, dialog select:focus { border-color: #4a5462; }
 .theme-pop .sw i { width: 8px; height: 3px; border-radius: 2px; }
 #disc-btn { font-size: 12.5px; }
 
-/* ---------- 서버 탐색 ---------- */
+/* ---------- server discovery ---------- */
 #disc { width: min(900px, 92vw); max-height: 86vh; padding: 18px; }
 #disc[open] { display: flex; flex-direction: column; gap: 12px; }
 .disc-head { display: flex; align-items: baseline; gap: 10px; }

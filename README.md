@@ -5,10 +5,16 @@ Instead of hopping between terminals, sessions that need you show up as **cards 
 
 [한국어](README.ko.md)
 
+![Agent Hub: a roundtable room, a Claude Code permission prompt answered from the inbox, an Ollama session and the usage panel](docs/screenshot.png)
+
 ```bash
 npm install
 npm start
 ```
+
+**Requirements:** Node 20+, macOS (tested) or Linux, `tmux` on servers you want to reattach to, and whichever agent CLIs you use (`claude`, `codex`, `agy`, `ollama`) on your `PATH`. Remote hosts come from `~/.ssh/config` and use key-based auth.
+
+> Status: **alpha**, built for developers. Agent CLIs change their screens often; see *Development* for how to keep the screen tests up to date.
 
 ## Features
 
@@ -50,11 +56,30 @@ npm start
 - The build-loop builder must be a local Claude Code, Codex or agy (it edits the workspace)
 - Ollama on CPU-only servers is slow and loads the machine
 
+## Security
+- The hook server listens on `127.0.0.1` only and rejects requests without a per-profile token.
+- The token lives in `~/.agent-hub/hook-<port>` (mode 600) locally and on each server you connect to; hooks read it with `curl -H @file`, so it never shows up in `ps` for other users on a shared server.
+- Rooms: only the builder can write files, only with "Allow edits"; it may run test runners (`pytest`, `npm test`, `go test`, …) but no other shell commands. Everyone else is read-only.
+- Agent Hub never answers folder-trust prompts on its own and never touches your agent credentials.
+
+## Development
+```bash
+npm test        # screen-understanding tests (no Electron needed)
+npm run dev     # logs every hook payload to the console
+```
+Each terminal agent is understood through `lib/screen.js` (pure functions shared by the main process, the renderer and the tests). When a CLI update breaks detection, save the new screen to `test/fixtures/`, add a case to `test/screen.test.js`, and fix `lib/screen.js`.
+
+`AGENT_HUB_USERDATA=/tmp/hub-dev AGENT_HUB_PORT=47799 npx electron . --remote-debugging-port=9333` runs a second, isolated instance that you can drive over CDP.
+
 ## Files
 | | |
 |---|---|
 | `main.js` | ptys, SSH, hook server, state tracking, notifications |
 | `collab.js` | room engine (adapters + orchestrators) |
 | `usage.js` | usage-limit probes |
+| `lib/screen.js` | menu / prompt / usage-screen parsing (tested) |
 | `renderer.js` / `rooms.js` / `usage-ui.js` | UI |
 | `i18n.js` | translations |
+
+## License
+MIT

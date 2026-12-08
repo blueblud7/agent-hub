@@ -1,0 +1,5 @@
+  >_ OpenAI Codex (v0.169.0)
+  Model:               GPT-6.1 Terra (reasoning low)
+  Account:             dev@example.com (Business)
+  5h limit:            [█████████████████░░░] 83% left (resets 6:27 PM)
+  Weekly limit:        [███████████████████░] 97% left (resets 1:28 PM on 15 Dec)

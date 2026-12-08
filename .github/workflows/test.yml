@@ -1,0 +1,14 @@
+name: test
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The screen tests are pure JS; no Electron or native modules needed.
+      - run: node --test test/*.test.js
+      - name: syntax check
+        run: for f in *.js lib/*.js; do node --check "$f"; done

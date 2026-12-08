@@ -81,7 +81,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
   // ---------- adapters: each returns { text, cost } ----------
   async function askOllama(p, system, prompt, h) {
     const base = await ollamaBase(p.host);
-    // 로컬 Ollama가 꺼져 있으면 켠다 (원격은 사용자가 탐색/세션 창에서 직접 켬)
+    // start local Ollama if needed (remote ones are started by the user from the UI)
     if (!p.host && !(await ollamaModels('local')).ok) {
       const s = await startOllama('local');
       if (!s.ok) throw new Error('Ollama is not running on this Mac and could not be started');
@@ -128,7 +128,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
 
   async function askClaude(p, system, prompt, h, room) {
     const write = p.role === 'builder' && room.allowEdits;
-    // 빌더는 파일 수정 + 테스트 러너만 실행 가능 (임의 셸 명령은 계속 막음)
+    // the builder may edit files and run test runners only (other shell commands stay blocked)
     const TEST_CMDS = ['pytest', 'python -m pytest', 'python3 -m pytest', 'npm test', 'npm run test', 'npx vitest', 'npx jest', 'go test', 'cargo test'];
     const tools = write ? ['Read', 'Edit', 'Write', 'Glob', 'Grep', ...TEST_CMDS.map(c => `Bash(${c}:*)`)].join(' ') : 'Read Glob Grep';
     const flags = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', write ? 'acceptEdits' : 'default', '--allowedTools', tools];
@@ -362,7 +362,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
       const summary = await speak(room, builder, `TASK:\n${room.task}\n\nPLAN:\n${plan}\n\n${feedback ? `REVIEW FEEDBACK TO ADDRESS (iteration ${i}):\n${feedback}\n\n` : ''}${room.allowEdits ? 'Make the changes in the workspace now.' : 'Edits are disabled for this room: describe exactly what you would change (diffs).'}`);
       const ch = changedFiles(room.cwd, before);
       if (ch.list.length) addMsg(room, { from: 'Agent Hub', kind: 'note', status: 'done', text: `Changed files: ${ch.list.join(', ')}` });
-      // 검증 명령: Agent Hub가 직접 실행한 객관적인 결과
+      // verify command: an objective result, run by Agent Hub itself
       let check = null;
       if (room.verify) {
         check = await verifyRun(room);
@@ -389,7 +389,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
 
   async function chat(room, userText) {
     const ps = room.participants;
-    // 이름에 @ 나 . 이 들어갈 수 있으므로(예: agy@devbox) 긴 이름부터 찾고, 찾은 부분은 지워서 짧은 이름과 겹치지 않게
+    // names may contain @ or . (e.g. agy@devbox): match longest names first and blank them out so shorter names don't match inside
     const mentions = t => {
       let s = String(t).toLowerCase();
       const found = [];

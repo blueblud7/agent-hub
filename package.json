@@ -4,7 +4,9 @@
   "description": "One window for Claude Code, Codex, agy and Ollama — local, SSH and web — with an inbox and multi-agent rooms",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dev": "AGENT_HUB_DEBUG=1 electron ."
   },
   "keywords": [
     "claude-code",
@@ -14,7 +16,7 @@
     "agents"
   ],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/headless": "^6.0.0",
@@ -22,5 +24,8 @@
     "electron": "^33.4.11",
     "node-pty": "^1.1.0"
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
 }

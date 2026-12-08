@@ -1,0 +1,9 @@
+  Settings  Status   Config   Usage   Stats
+  Current week (all models)
+  ████████████████████████████████████████████▌      89% used
+  Resets Dec 11 at 12am (America/Los_Angeles)
+  Current week (Fable)
+  ██████████████████████████████████████████████████ 100% used
+  Resets Dec 11 at 12am (America/Los_Angeles)
+  What's contributing to your usage?
+  72%  Start fresh when you switch tasks · run /clear

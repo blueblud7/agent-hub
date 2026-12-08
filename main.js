@@ -1,5 +1,5 @@
 // Agent Hub — main process
-// 로컬/SSH 터미널(pty)과 웹 세션을 관리하고, 훅 + 출력 휴리스틱으로 상태를 추적한다.
+// Runs local/SSH terminals (pty) and tracks their state through Claude Code hooks plus output heuristics.
 const { app, BrowserWindow, ipcMain, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -16,7 +16,7 @@ let win = null;
 const ptys = new Map();   // id -> pty
 const meta = new Map();   // id -> { state, lastOut, lastIn, workStart, buf, hookSeen }
 
-// ---------- 세션 정의 저장 ----------
+// ---------- saved session list ----------
 const storeFile = () => path.join(app.getPath('userData'), 'sessions.json');
 function loadSessions() {
   try { return JSON.parse(fs.readFileSync(storeFile(), 'utf8')); } catch { return []; }
@@ -26,8 +26,8 @@ function saveSessions(list) {
   fs.writeFileSync(storeFile(), JSON.stringify(list, null, 2));
 }
 
-// ---------- ~/.ssh/config 호스트 ----------
-// [{ alias, hostname, user }]  — 같은 alias가 여러 번 있으면 ssh처럼 첫 번째가 이김
+// ---------- ~/.ssh/config hosts ----------
+// [{ alias, hostname, user }] — like ssh, the first block for an alias wins
 function sshHosts() {
   try {
     const txt = fs.readFileSync(path.join(os.homedir(), '.ssh', 'config'), 'utf8');
@@ -49,9 +49,47 @@ function sshHosts() {
   } catch { return []; }
 }
 
-// ---------- Claude Code 훅 설정 (상태를 허브로 POST) ----------
+// ---------- Claude Code hooks (POST state changes to the hub) ----------
+// The hook reads its auth header from a 0600 file (`curl -H @file`), so the token never appears in
+// argv or the environment, where other users on a shared server could see it with `ps`.
 function hookCmd(ev) {
-  return `curl -s -m 2 -X POST --data-binary @- "http://127.0.0.1:\${AGENT_HUB_PORT:-${HOOK_PORT}}/hook?sid=\${AGENT_HUB_SESSION}&ev=${ev}" >/dev/null 2>&1 || true`;
+  const port = `\${AGENT_HUB_PORT:-${HOOK_PORT}}`;
+  return `curl -s -m 2 -X POST -H @"$HOME/.agent-hub/hook-${port}" --data-binary @- "http://127.0.0.1:${port}/hook?sid=\${AGENT_HUB_SESSION}&ev=${ev}" >/dev/null 2>&1 || true`;
+}
+
+// ---------- hook auth token ----------
+// One random token per profile, kept across restarts so tmux sessions that outlive the app keep working.
+const crypto = require('crypto');
+let TOKEN = '';
+function loadToken() {
+  const f = path.join(app.getPath('userData'), 'hook-token');
+  try { TOKEN = fs.readFileSync(f, 'utf8').trim(); } catch {}
+  if (!/^[a-f0-9]{64}$/.test(TOKEN)) {
+    TOKEN = crypto.randomBytes(32).toString('hex');
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, TOKEN, { mode: 0o600 });
+  }
+  const dir = path.join(os.homedir(), '.agent-hub');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, `hook-${HOOK_PORT}`), headerLine(), { mode: 0o600 });
+}
+const headerLine = () => `X-Hub-Token: ${TOKEN}\n`;
+function tokenOk(got) {
+  const a = Buffer.from(String(got || '')), b = Buffer.from(TOKEN);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+// Copy the header file to a server over stdin (never on the command line). Key auth only; if it
+// fails the session still works, it just falls back to screen heuristics.
+function installRemoteHeader(host) {
+  return new Promise(res => {
+    const { spawn } = require('child_process');
+    const p = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=6', ...CTL, host,
+      `umask 077; mkdir -p ~/.agent-hub && cat > ~/.agent-hub/hook-${HOOK_PORT}`], { stdio: ['pipe', 'ignore', 'ignore'] });
+    const t = setTimeout(() => { try { p.kill(); } catch {} res(false); }, 10000);
+    p.on('close', code => { clearTimeout(t); res(code === 0); });
+    p.on('error', () => { clearTimeout(t); res(false); });
+    p.stdin.end(headerLine());
+  });
 }
 const hookSettings = {
   hooks: Object.fromEntries(['Notification', 'Stop', 'UserPromptSubmit', 'PreToolUse'].map(ev => [
@@ -71,7 +109,7 @@ function hooksFile() {
 function agentCommand(s, remote) {
   switch (s.agent) {
     case 'claude':
-      // 로컬/원격 모두 base64로 넘겨서 따옴표 지옥과 원격 파일 배포를 피한다
+      // remote: pass the settings as base64 to avoid nested quoting and copying a file to the server
       return remote
         ? `claude --settings \\"\\$(echo ${hookB64} | base64 -d)\\"`
         : `claude --settings '${hooksFile()}'`;
@@ -86,27 +124,27 @@ function agentCommand(s, remote) {
 function slug(s) { return (s.name || s.id).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || s.id; }
 const safeName = n => String(n).replace(/[^\w.@:-]/g, '');
 
-// 연결 재사용: 한 번 인증하면 같은 호스트의 다른 세션/탐색은 즉시 붙음
+// Connection sharing: authenticate once, later sessions and scans to the same host connect instantly
 const CTL = ['-o', 'ControlMaster=auto', '-o', 'ControlPath=~/.ssh/agenthub-%C', '-o', 'ControlPersist=10m'];
-// 원격 비대화형 셸은 ~/.local/bin 등을 PATH에 안 넣는 경우가 많다
+// Non-interactive remote shells often miss ~/.local/bin etc. in PATH
 const RPATH = 'export PATH=$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/bin:/usr/local/bin:$PATH';
 
-// 원격: ssh -t + 역방향 포워딩(-R)으로 원격의 훅이 로컬 허브에 닿게 한다.
+// Remote: ssh -t with a reverse forward (-R) so hooks on the server reach the hub on this machine.
 function sshLine(s) {
   const env = `export AGENT_HUB_SESSION=${s.id} AGENT_HUB_PORT=${HOOK_PORT}`;
   const cd = s.cwd ? `cd ${s.cwd} 2>/dev/null; ` : '';
   let remote;
   if (s.attach) {
-    // 이미 원격에 떠 있는 tmux 세션에 붙기
+    // attach to a tmux session that already runs on the server
     remote = `${RPATH}; tmux attach -t "${safeName(s.attach)}"`;
   } else {
-    const agent = agentCommand(s, true);                                   // tmux 안쪽용(이스케이프)
-    const plain = agent.replace(/\\"/g, '"').replace(/\\\$/g, '$');       // 바깥 셸용
+    const agent = agentCommand(s, true);                                   // for inside tmux (escaped)
+    const plain = agent.replace(/\\"/g, '"').replace(/\\\$/g, '$');       // for the outer shell
     const runPlain = `${plain ? plain + '; ' : ''}exec $SHELL -l`;
     if (s.tmux) {
-      // tmux 서버가 이미 떠 있으면 클라이언트 env가 안 넘어가므로 안쪽에서 다시 export
+      // a running tmux server does not inherit the client env, so export again inside
       const inner = `${env}; ${RPATH}; ${agent ? agent + '; ' : ''}exec \\$SHELL -l`;
-      // tmux가 없는 서버(예: 41)면 그냥 실행
+      // servers without tmux: just run it
       remote = `${env}; ${RPATH}; ${cd}if command -v tmux >/dev/null 2>&1; then tmux new -A -s hub-${slug(s)} "${inner}"; else ${runPlain}; fi`;
     } else {
       remote = `${env}; ${RPATH}; ${cd}${runPlain}`;
@@ -116,7 +154,7 @@ function sshLine(s) {
   return `ssh ${opts} ${s.host} '${remote}'`;
 }
 
-// ---------- 서버 탐색: tmux 세션 + 실행 중인 에이전트 ----------
+// ---------- server discovery: tmux sessions + running agents ----------
 const PROBE = String.raw`
 export PATH=$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH
 echo "@INFO|$(id -un)|$(hostname)|$(command -v tmux)|$(command -v claude)|$(command -v codex)|$(command -v agy)|$(command -v curl)|$(command -v ollama)"
@@ -160,7 +198,7 @@ function probeAlias(alias) {
   });
 }
 
-// ---------- 상태 ----------
+// ---------- state ----------
 function setState(id, state, detail = '') {
   const m = meta.get(id);
   if (!m || m.state === state) return;
@@ -177,7 +215,7 @@ function setState(id, state, detail = '') {
   else if (state === 'idle' && longWork) notify(id, L('✅ {n}: done', { n: name }), L(detail) || L('Check the result'));
 }
 
-// 알림 문구 (렌더러에서 언어를 받음; 기본 영어)
+// Notification text (language comes from the renderer; English by default)
 let LANG = 'en';
 const KO = {
   '🟡 {n}: needs input': '🟡 {n}: 입력 대기', 'Waiting for your approval or answer': '승인이나 답변을 기다리고 있어요',
@@ -197,7 +235,7 @@ function L(s, vars) {
 }
 ipcMain.on('lang', (_e, l) => { LANG = l === 'ko' ? 'ko' : 'en'; });
 
-// ---------- 협업 룸 ----------
+// ---------- rooms ----------
 let collab = null;
 ipcMain.handle('room:run', (_e, { cfg, text }) => { collab.run(cfg, text); return true; });
 ipcMain.handle('room:stop', (_e, id) => { collab.stop(id); return true; });
@@ -221,40 +259,33 @@ function updateBadge() {
   if (process.platform === 'darwin') app.dock?.setBadge(waiting ? String(waiting) : '');
 }
 
-const ANSI = /\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)|\x1b[()][A-Z0-9]|\x1b[=>]/g;
-// TUI는 공백 대신 커서 이동(ESC[nC)을 쓰므로 공백으로 바꾼 뒤 나머지 ANSI 제거
-const clean = s => s.replace(/\x1b\[(\d*)C/g, (_, n) => ' '.repeat(Number(n || 1))).replace(/\x1b\[\d*;?\d*H/g, '\n').replace(ANSI, '');
-// 사람이 손봐야 하는 문제 (로그인 만료, 크레딧/한도)
-const ATTN_PATTERNS = /(Loginexpired|Pleaserun\/login|Notloggedin|outofcredits|Usagelimitreached|Ratelimitreached|Invalidapikey)/i;
-const ATTN_LABEL = s => /login/i.test(s) ? 'Login expired — run /login' : /credit|limit/i.test(s) ? 'Out of credits / usage limit' : 'API key error';
-// 공백을 다 지운 문자열에서 검사 (TUI마다 공백을 그리는 방식이 달라서)
-const WAIT_PATTERNS = /([›❯]\d+\.|entercontinue|escskip|Entertoconfirm|Esctocancel|trustthisfolder|Doyoutrust|Doyouwantto|Wouldyouliketo|Allow(this|command|once)|Approve|\[y\/n\]|\(y\/n\)|PressEntertocontinue|don'taskagain|Waitingfor(your)?(approval|input))/i;
+const Screen = require('./lib/screen');
 
-// 출력 휴리스틱: 출력이 흐르면 working, 멈추면 패턴으로 waiting / 그 외 idle
+// Output heuristic: output flowing → working; once it stops, screen patterns → waiting, else idle
 setInterval(() => {
   const now = Date.now();
   for (const [id, m] of meta) {
     if (!ptys.has(id)) continue;
     const quiet = now - m.lastOut;
     if (m.state !== 'working' && m.state !== 'idle') continue;
-    // 출력이 멈춘 뒤 한 번만 화면 패턴 검사
+    // check the screen once each time output goes quiet
     if (quiet > 900 && m.checkedAt !== m.lastOut) {
       m.checkedAt = m.lastOut;
-      const flat = clean(m.buf).slice(-2500).replace(/\s+/g, '');
-      const attn = flat.match(ATTN_PATTERNS);
-      if (attn) { setState(id, 'waiting', `⚠️ ${ATTN_LABEL(attn[0])}`); continue; }
-      if (WAIT_PATTERNS.test(flat)) { setState(id, 'waiting', m.lastTool && m.hookWorking ? `${m.lastTool} — permission request` : 'Prompt / confirmation detected'); continue; }
+      const d = Screen.detect(m.buf);
+      if (d?.kind === 'attention') { setState(id, 'waiting', d.label); continue; }
+      if (d?.kind === 'waiting') { setState(id, 'waiting', m.lastTool && m.hookWorking ? `${m.lastTool} — permission request` : 'Prompt / confirmation detected'); continue; }
     }
-    // 일하는 동안엔 스피너 등 출력이 계속 나온다. 훅이 '작업 중'이라 해도 화면이 오래 멈추면 대기로 본다.
+    // agents keep drawing (spinners) while busy, so a long-silent screen is idle even if a hook said 'working'
     if (m.state === 'working' && quiet > (m.hookWorking ? 15000 : 5000)) { m.hookWorking = false; setState(id, 'idle'); }
   }
 }, 500);
 
-// ---------- 훅 서버 ----------
+// ---------- hook server ----------
 function startHookServer() {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     if (req.method === 'POST' && url.pathname === '/hook') {
+      if (!tokenOk(req.headers['x-hub-token'])) { res.statusCode = 403; res.end(); req.resume(); return; }
       let body = '';
       req.on('data', c => (body += c));
       req.on('end', () => {
@@ -287,11 +318,12 @@ function startHookServer() {
 }
 
 // ---------- pty ----------
-function startPty(s, cols, rows) {
+async function startPty(s, cols, rows) {
   stopPty(s.id);
+  if (s.kind === 'ssh') await installRemoteHeader(s.host);
   const cwd = s.kind === 'local' && s.cwd ? s.cwd.replace(/^~/, os.homedir()) : os.homedir();
-  // 명령을 셸에 '타이핑'하면 macOS canonical 입력 한도(1024B)에 잘리므로 -c 로 직접 실행하고,
-  // 끝나면 같은 자리에서 셸로 떨어지게 한다. (-i 라서 .zshrc의 claude/codex 함수도 그대로 동작)
+  // Run the command with -c instead of typing it: typed input is cut at macOS's 1024-byte canonical
+  // limit. Drop into a shell afterwards. (-i keeps .zshrc functions such as claude/codex wrappers.)
   const line = s.kind === 'ssh' ? sshLine(s) : agentCommand(s, false);
   const args = line ? ['-l', '-i', '-c', `${line}; exec ${SHELL} -l -i`] : ['-l', '-i'];
   const p = pty.spawn(SHELL, args, {
@@ -310,8 +342,8 @@ function startPty(s, cols, rows) {
     m.lastOut = now;
     m.buf = (m.buf + data).slice(-6000);
     const isEcho = now - m.lastIn < 150 && data.length < 64;
-    // waiting은 출력(화면 갱신)으로 풀지 않는다: 사용자 입력이나 훅만 해제.
-    // 훅이 붙은 세션은 working도 훅/입력 기준으로만 판단.
+    // 'waiting' is cleared only by input or a hook, never by redraws.
+    // Sessions with hooks get 'working' from hooks/input only.
     const sticky = m.state === 'waiting' || m.state === 'starting' || m.hookSeen;
     if (!isEcho && !sticky && m.state !== 'working' && data.length > 8) setState(s.id, 'working');
   });
@@ -333,7 +365,7 @@ function stopPty(id) {
 
 // ---------- IPC ----------
 ipcMain.handle('init', () => ({ sessions: loadSessions(), hosts: sshHosts(), port: HOOK_PORT, home: os.homedir() }));
-// 같은 서버(HostName)의 모든 계정을 동시에 탐색
+// Scan every account configured for the same server (HostName) in parallel
 ipcMain.handle('remote:probe', async (_e, hostname) => {
   const seen = new Set();
   const aliases = sshHosts().filter(h => h.hostname === hostname && !seen.has(h.user) && seen.add(h.user));
@@ -350,17 +382,17 @@ ipcMain.on('pty:write', (_e, { id, data, broadcast }) => {
     if (/[\r\n]/.test(data)) { m.buf = ''; if (m.state === 'waiting' || m.state === 'idle') setState(id, 'working'); }
   }
   if (broadcast) {
-    // 붙여넣기 모드로 보낸 뒤 Enter를 따로 보내야 TUI들이 확실히 제출한다
+    // send as a bracketed paste, then Enter separately, so TUIs reliably submit it
     p.write('\x1b[200~' + data + '\x1b[201~');
     setTimeout(() => p.write('\r'), 120);
   } else p.write(data);
 });
 ipcMain.on('pty:resize', (_e, { id, cols, rows }) => { try { ptys.get(id)?.resize(cols, rows); } catch {} });
 ipcMain.on('focus', (_e, id) => { for (const [k, m] of meta) m.focused = k === id; });
-ipcMain.handle('debug:screen', (_e, id) => { const m = meta.get(id); return m && { state: m.state, hookSeen: m.hookSeen, hookWorking: m.hookWorking, clean: clean(m.buf).slice(-1200) }; });
+ipcMain.handle('debug:screen', (_e, id) => { const m = meta.get(id); return m && { state: m.state, hookSeen: m.hookSeen, hookWorking: m.hookWorking, clean: Screen.clean(m.buf).slice(-1200) }; });
 ipcMain.handle('hook-snippet', () => JSON.stringify(hookSettings, null, 2));
 
-// ---------- 앱 ----------
+// ---------- app ----------
 function createWindow() {
   win = new BrowserWindow({
     width: 1500, height: 950, minWidth: 900, minHeight: 600,
@@ -372,11 +404,12 @@ function createWindow() {
   win.on('closed', () => { win = null; });
 }
 
-// 테스트/분리 실행용: 별도 userData (기존 세션 목록과 안 섞이게)
+// Separate profile for tests or a second instance (keeps session lists apart)
 if (process.env.AGENT_HUB_USERDATA) app.setPath('userData', process.env.AGENT_HUB_USERDATA);
 
 app.whenReady().then(() => {
-  hooksFile();   // 직접 입력 명령에서도 --settings 로 쓸 수 있게 미리 만들어 둠
+  loadToken();
+  hooksFile();   // write it up front so custom commands can pass it to --settings too
   collab = createCollab({
     send: (ch, p) => win?.webContents.send(ch, p),
     notify: (id, title, body) => notify(id, title, body),
