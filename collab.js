@@ -40,19 +40,27 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
     })());
   }
   const b64 = s => Buffer.from(s).toString('base64');
+  const validHost = h => /^[A-Za-z0-9_][A-Za-z0-9_.@:%\[\]-]*$/.test(String(h || ''));
+  const sshArgs = host => { if (!validHost(host)) throw new Error(`invalid ssh host: ${host}`); return ['-o', 'BatchMode=yes', ...ctl, '--', host]; };
   const sq = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
   // ---------- Ollama ----------
-  async function ollamaBase(where) {
-    if (!where || where === 'local') return 'http://127.0.0.1:11434';
-    const t = tunnels.get(where);
-    if (t && t.proc.exitCode === null) return t.base;
-    const port = await freePort();
-    const proc = spawn('ssh', ['-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', `${port}:127.0.0.1:11434`, where], { stdio: 'ignore' });
-    const entry = { proc, base: `http://127.0.0.1:${port}` };
+  // One tunnel per host. Concurrent callers share the in-flight promise; a tunnel that fails to come
+  // up or exits later is killed and forgotten, so the next call starts a fresh one.
+  function ollamaBase(where) {
+    if (!where || where === 'local') return Promise.resolve('http://127.0.0.1:11434');
+    if (tunnels.has(where)) return tunnels.get(where).ready;
+    const entry = {};
+    entry.ready = (async () => {
+      const port = await freePort();
+      entry.proc = spawn('ssh', ['-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', `${port}:127.0.0.1:11434`, '--', where], { stdio: 'ignore' });
+      entry.proc.on('exit', () => { if (tunnels.get(where) === entry) tunnels.delete(where); });
+      try { await waitPort(port, 8000); }
+      catch (e) { try { entry.proc.kill(); } catch {} tunnels.delete(where); throw e; }
+      return `http://127.0.0.1:${port}`;
+    })();
     tunnels.set(where, entry);
-    await waitPort(port, 8000);
-    return entry.base;
+    return entry.ready;
   }
 
   async function ollamaModels(where) {
@@ -145,7 +153,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
     let r;
     if (p.host) {
       const cmd = `${rpath}; cd ${p.cwd ? sq(p.cwd) : '~'} 2>/dev/null; claude ${flags.map(sq).join(' ')} --append-system-prompt "$(echo ${b64(system)} | base64 -d)"`;
-      r = await runProc('ssh', ['-o', 'BatchMode=yes', ...ctl, p.host, cmd], {}, prompt, h, onLine);
+      r = await runProc('ssh', [...sshArgs(p.host), cmd], {}, prompt, h, onLine);
     } else {
       r = await runProc(await which('claude'), [...flags, '--append-system-prompt', system], { cwd: room.cwd || os.homedir() }, prompt, h, onLine);
     }
@@ -160,7 +168,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
     let r, text;
     if (p.host) {
       const cmd = `${rpath}; cd ${p.cwd ? sq(p.cwd) : '~'} 2>/dev/null; f=$(mktemp); codex exec --skip-git-repo-check -s ${write ? 'workspace-write' : 'read-only'} -o "$f" - >/dev/null 2>"$f.err"; cat "$f"; [ -s "$f" ] || tail -3 "$f.err" >&2; rm -f "$f" "$f.err"`;
-      r = await runProc('ssh', ['-o', 'BatchMode=yes', ...ctl, p.host, cmd], {}, full, h);
+      r = await runProc('ssh', [...sshArgs(p.host), cmd], {}, full, h);
       text = r.out;
     } else {
       const outFile = path.join(os.tmpdir(), `agenthub-codex-${process.pid}-${Date.now()}.txt`);
@@ -179,7 +187,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
     let r;
     if (p.host) {
       const cmd = `${rpath}; cd ${p.cwd ? sq(p.cwd) : '~'} 2>/dev/null; agy ${flags.map(sq).join(' ')} -p "$(echo ${b64(full)} | base64 -d)"`;
-      r = await runProc('ssh', ['-o', 'BatchMode=yes', ...ctl, p.host, cmd], {}, '', h);
+      r = await runProc('ssh', [...sshArgs(p.host), cmd], {}, '', h);
     } else {
       r = await runProc(await which('agy'), [...flags, '-p', full], { cwd: room.cwd || os.homedir() }, '', h);
     }
@@ -322,10 +330,15 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
     return new Promise(res => {
       const proc = spawn(shell, ['-l', '-c', room.verify], { cwd: room.cwd || os.homedir() });
       let out = '';
-      const t = setTimeout(() => { try { proc.kill(); } catch {} out += '\n[timed out after 180s]'; }, 180000);
-      room.ctl.active.add({ abort: () => { try { proc.kill(); } catch {} } });
-      proc.stdout.on('data', d => (out += d)); proc.stderr.on('data', d => (out += d));
-      proc.on('close', code => { clearTimeout(t); res({ ok: code === 0, code, out: out.trim().split('\n').slice(-40).join('\n').slice(-3500) }); });
+      const add = d => { out = (out + d).slice(-65536); };   // keep only the tail of noisy output
+      const t = setTimeout(() => { try { proc.kill(); } catch {} add('\n[timed out after 180s]'); }, 180000);
+      const handle = { abort: () => { try { proc.kill(); } catch {} } };
+      room.ctl.active.add(handle);
+      proc.stdout.on('data', add); proc.stderr.on('data', add);
+      proc.on('close', code => {
+        clearTimeout(t); room.ctl.active.delete(handle);
+        res({ ok: code === 0, code, out: out.trim().split('\n').slice(-40).join('\n').slice(-3500) });
+      });
     });
   }
 
@@ -377,8 +390,9 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
       }
       const checkText = check ? `VERIFY COMMAND (run by Agent Hub): $ ${room.verify}\nexit code ${check.code} — ${check.ok ? 'PASSED' : 'FAILED'}\n${check.out}\n\n` : '';
       const reviews = await all(room, reviewers, () => `TASK:\n${room.task}\n\nPLAN:\n${plan}\n\nBUILDER SUMMARY:\n${summary}\n\n${checkText}${ch.text ? `CHANGED FILES (current content):\n${ch.text}` : '(no file changes detected)'}\n\nReview it now.${check && !check.ok ? ' The verify command FAILED, so you must request changes.' : ''}`);
-      const answered = reviews.filter(r => r.text);
-      if (!answered.length) throw new Error('every reviewer failed, so nothing was approved');
+      const failed = reviews.filter(r => !r.text);
+      if (failed.length) throw new Error(`review failed for ${failed.map(r => r.p.name).join(', ')}, so nothing was approved`);
+      const answered = reviews;
       const blocking = answered.filter(r => !/^\s*\**\s*APPROVED/i.test(r.text));
       if (check && !check.ok) blocking.push({ p: { name: 'Agent Hub' }, text: `The verify command failed (exit ${check.code}):\n${check.out}` });
       if (!blocking.length) return `✅ Approved after ${i} iteration${i > 1 ? 's' : ''}.\n\n${summary}`;
@@ -419,6 +433,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
       return;
     }
     room.ctl = { stopped: false, active: new Set() };
+    let finish; room.running = new Promise(r => (finish = r));
     setStatus(room, 'running');
     try {
       let final;
@@ -439,6 +454,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
       else setStatus(room, 'error', String(e.message || e).slice(0, 200));
     } finally {
       save(room);
+      finish();
     }
   }
 
@@ -454,17 +470,21 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
     return { messages: room.messages, status: room.status, cost: room.cost };
   }
 
-  function clear(cfg) {
+  // Stop the current run and wait for it to unwind before wiping, so it cannot write stale
+  // messages or status into the cleared room.
+  async function clear(cfg) {
     const room = getRoom(cfg);
     stop(cfg.id);
+    await room.running;
     room.messages = []; room.cost = 0; room.status = 'idle';
     save(room);
+    send('room:status', { id: room.id, status: 'idle', cost: 0 });
     return true;
   }
 
   function dispose() {
     for (const id of rooms.keys()) stop(id);
-    for (const t of tunnels.values()) try { t.proc.kill(); } catch {}
+    for (const t of tunnels.values()) try { t.proc?.kill(); } catch {}
   }
 
   return { run, stop, history, clear, ollamaModels, startOllama, dispose };

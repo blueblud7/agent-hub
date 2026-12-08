@@ -51,7 +51,9 @@ function createRoomView(s, v, body) {
   v.room.run.onclick = () => status.get(s.id)?.state === 'working' ? window.hub.roomStop(s.id) : runRoom(s);
   body.querySelector('.room-clear').onclick = async () => {
     if (!confirm(t('Clear this room’s transcript?'))) return;
+    v.room.clearing = true;
     await window.hub.roomClear(roomCfg(s));
+    v.room.clearing = false;
     roomMsgs.get(s.id).clear(); v.room.log.innerHTML = ''; inbox.delete(s.id); render();
   };
   const ta = body.querySelector('textarea');
@@ -102,7 +104,7 @@ function upsertMsg(id, m) {
   if (nearBottom) log.scrollTop = log.scrollHeight;
 }
 
-window.hub.on('room:msg', ({ id, msg }) => { upsertMsg(id, msg); if (inbox.has(id)) schedulePreview(id); });
+window.hub.on('room:msg', ({ id, msg }) => { if (views.get(id)?.room?.clearing) return; upsertMsg(id, msg); if (inbox.has(id)) schedulePreview(id); });
 window.hub.on('room:status', ({ id, status: st, detail, cost }) => {
   const v = views.get(id); if (!v?.room) return;
   setRoomCost(id, cost);

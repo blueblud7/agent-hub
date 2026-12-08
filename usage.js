@@ -10,6 +10,9 @@ const { Terminal } = require('@xterm/headless');
 const os = require('os');
 
 const COLS = 110, ROWS = 48;
+const sq = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
+const sqPath = p => /^~(\/|$)/.test(p) ? `"$HOME"${p.length > 1 ? sq(p.slice(1)) : ''}` : sq(p);
+const validHost = h => /^[A-Za-z0-9_][A-Za-z0-9_.@:%\[\]-]*$/.test(String(h || ''));
 
 // /usage only runs in a folder Claude Code already trusts, so pick one from ~/.claude.json (read-only).
 const TRUSTED_DIR_PY = `import json,os
@@ -45,16 +48,21 @@ module.exports = function createUsage({ shell, ctl, rpath, scratchDir }) {
     const job = new Promise(resolve => {
       const term = new Terminal({ cols: COLS, rows: ROWS, allowProposedApi: true });
       // 'command' skips shell functions (e.g. ones that switch terminal profiles)
-      const dir = cwd ? `"${String(cwd).replace(/["$`\\]/g, '')}"` : kind === 'claude' ? TRUSTED_DIR : '~';
+      if (host && !validHost(host)) return resolve({ key, kind, host, ok: false, error: 'invalid host' });
+      // every value is quoted for the remote shell, then the whole remote command once more locally
+      const dir = cwd ? sqPath(cwd) : kind === 'claude' ? TRUSTED_DIR : '"$HOME"';
       const cmd = host
-        ? `ssh -tt -o BatchMode=yes ${ctl.join(' ')} ${host} '${rpath}; cd ${dir}; ${P.bin}'`
+        ? `ssh -tt -o BatchMode=yes ${ctl.join(' ')} -- ${sq(host)} ${sq(`${rpath}; cd ${dir}; ${P.bin}`)}`
         : `cd ${dir}; command ${P.bin}`;
       let p;
       try {
         p = pty.spawn(shell, ['-l', '-i', '-c', cmd], { name: 'xterm-256color', cols: COLS, rows: ROWS, cwd: scratchDir || os.tmpdir(), env: { ...process.env, TERM: 'xterm-256color' } });
-      } catch (e) { return resolve({ key, kind, host, ok: false, error: String(e.message || e) }); }
+      } catch (e) { term.dispose(); return resolve({ key, kind, host, ok: false, error: String(e.message || e) }); }
       p.onData(d => term.write(d));
-      const done = res => { clearInterval(poll); clearTimeout(kill); try { p.write('\x1b'); } catch {} setTimeout(() => { try { p.kill(); } catch {} term.dispose(); }, 300); resolve(res); };
+      // CLI missing or ssh failed: report right away instead of waiting for the timeout
+      p.onExit(() => setTimeout(() => done({ key, kind, host, ok: false, error: 'exited before showing usage', at: Date.now() }), 200));
+      let finished = false;
+      const done = res => { if (finished) return; finished = true; clearInterval(poll); clearTimeout(kill); try { p.write('\x1b'); } catch {} setTimeout(() => { try { p.kill(); } catch {} term.dispose(); }, 300); resolve(res); };
       let sent = false, startedAt = Date.now();
       const poll = setInterval(() => {
         const text = screen(term).join('\n');
@@ -88,7 +96,8 @@ module.exports = function createUsage({ shell, ctl, rpath, scratchDir }) {
   // agy prints its quota as plain TSV: "Gemini Models<TAB>Weekly Limit Remaining<TAB>76%<TAB>2026-12-12T23:33:54Z"
   function probeAgy(key, host) {
     const job = new Promise(resolve => {
-      const cmd = host ? ['ssh', ['-o', 'BatchMode=yes', ...ctl, host, `${rpath}; agy usage`]] : [shell, ['-l', '-c', 'command agy usage']];
+      if (host && !validHost(host)) return resolve({ key, kind: 'agy', host, ok: false, error: 'invalid host' });
+      const cmd = host ? ['ssh', ['-o', 'BatchMode=yes', ...ctl, '--', host, `${rpath}; agy usage`]] : [shell, ['-l', '-c', 'command agy usage']];
       execFile(cmd[0], cmd[1], { timeout: 40000 }, (err, out, errOut) => {
         const { items } = Screen.parseAgyUsage(out || '');
         resolve({ key, kind: 'agy', host, ok: items.length > 0, items, error: items.length ? '' : String(errOut || err?.message || 'no data').trim().split('\n').pop().slice(0, 160), at: Date.now() });

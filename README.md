@@ -55,10 +55,13 @@ npm start
 - Remote Claude usage is read in a folder that account already trusts
 - The build-loop builder must be a local Claude Code, Codex or agy (it edits the workspace)
 - Ollama on CPU-only servers is slow and loads the machine
+- Stopping a room stops the local process; a headless agent on a remote server may finish its current turn before it notices the dropped connection
 
 ## Security
 - The hook server listens on `127.0.0.1` only and rejects requests without a per-profile token.
-- The token lives in `~/.agent-hub/hook-<port>` (mode 600) locally and on each server you connect to; hooks read it with `curl -H @file`, so it never shows up in `ps` for other users on a shared server.
+- Each place gets its own token, derived from a per-profile secret: one for this machine and one per ssh host. A token only authenticates hooks for sessions running in that place, so an account on one server can't forge events for sessions elsewhere.
+- Tokens live in `~/.agent-hub/hook-<port>` (mode 600) and hooks read them with `curl -H @file`, so they never show up in `ps` for other users on a shared server.
+- Every folder, session and host name that ends up in an ssh/tmux command is shell-quoted for each shell it passes through (tested against hostile names in `test/ssh-quoting.test.js`); host names that look like ssh options are refused.
 - Rooms: only the builder can write files, only with "Allow edits"; it may run test runners (`pytest`, `npm test`, `go test`, …) but no other shell commands. Everyone else is read-only.
 - Agent Hub never answers folder-trust prompts on its own and never touches your agent credentials.
 

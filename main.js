@@ -73,22 +73,27 @@ function loadToken() {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.writeFileSync(path.join(dir, `hook-${HOOK_PORT}`), headerLine(), { mode: 0o600 });
 }
-const headerLine = () => `X-Hub-Token: ${TOKEN}\n`;
-function tokenOk(got) {
-  const a = Buffer.from(String(got || '')), b = Buffer.from(TOKEN);
+// Each place gets its own token derived from the profile secret: "local", or the ssh host alias.
+// A token only authenticates hooks for sessions running in that place, so an account on one
+// server cannot forge events for sessions elsewhere.
+const scopedToken = scope => crypto.createHmac('sha256', TOKEN).update(String(scope)).digest('hex');
+const headerLine = (scope = 'local') => `X-Hub-Token: ${scopedToken(scope)}\n`;
+function tokenOk(got, scope) {
+  const a = Buffer.from(String(got || '')), b = Buffer.from(scopedToken(scope));
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 // Copy the header file to a server over stdin (never on the command line). Key auth only; if it
 // fails the session still works, it just falls back to screen heuristics.
 function installRemoteHeader(host) {
+  if (!validHost(host)) return Promise.resolve(false);
   return new Promise(res => {
     const { spawn } = require('child_process');
-    const p = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=6', ...CTL, host,
+    const p = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=6', ...CTL, '--', host,
       `umask 077; mkdir -p ~/.agent-hub && cat > ~/.agent-hub/hook-${HOOK_PORT}`], { stdio: ['pipe', 'ignore', 'ignore'] });
     const t = setTimeout(() => { try { p.kill(); } catch {} res(false); }, 10000);
     p.on('close', code => { clearTimeout(t); res(code === 0); });
     p.on('error', () => { clearTimeout(t); res(false); });
-    p.stdin.end(headerLine());
+    p.stdin.end(headerLine(host));
   });
 }
 const hookSettings = {
@@ -111,8 +116,8 @@ function agentCommand(s, remote) {
     case 'claude':
       // remote: pass the settings as base64 to avoid nested quoting and copying a file to the server
       return remote
-        ? `claude --settings \\"\\$(echo ${hookB64} | base64 -d)\\"`
-        : `claude --settings '${hooksFile()}'`;
+        ? `claude --settings "$(echo ${hookB64} | base64 -d)"`
+        : `claude --settings ${sq(hooksFile())}`;
     case 'codex': return 'codex';
     case 'agy': return 'agy';
     case 'ollama': return `ollama run ${String(s.model || 'llama3.2').replace(/[^\w.:\/-]/g, '')}`;
@@ -123,6 +128,12 @@ function agentCommand(s, remote) {
 
 function slug(s) { return (s.name || s.id).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || s.id; }
 const safeName = n => String(n).replace(/[^\w.@:-]/g, '');
+// POSIX single-quote a value for a shell. Everything user- or server-supplied goes through this.
+const sq = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
+// "~/x" must stay expandable, so quote only the part after "~/"
+const sqPath = p => /^~(\/|$)/.test(p) ? `"$HOME"${p.length > 1 ? sq(p.slice(1)) : ''}` : sq(p);
+// ssh destinations from ~/.ssh/config or user input; refuse anything that could be read as an option
+const validHost = h => /^[A-Za-z0-9_][A-Za-z0-9_.@:%\[\]-]*$/.test(String(h || ''));
 
 // Connection sharing: authenticate once, later sessions and scans to the same host connect instantly
 const CTL = ['-o', 'ControlMaster=auto', '-o', 'ControlPath=~/.ssh/agenthub-%C', '-o', 'ControlPersist=10m'];
@@ -130,28 +141,30 @@ const CTL = ['-o', 'ControlMaster=auto', '-o', 'ControlPath=~/.ssh/agenthub-%C',
 const RPATH = 'export PATH=$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/bin:/usr/local/bin:$PATH';
 
 // Remote: ssh -t with a reverse forward (-R) so hooks on the server reach the hub on this machine.
+// The remote command is built with sq()/sqPath() and then quoted once more for the local shell,
+// so folder names, session names or tmux names can never break out of either shell.
 function sshLine(s) {
-  const env = `export AGENT_HUB_SESSION=${s.id} AGENT_HUB_PORT=${HOOK_PORT}`;
-  const cd = s.cwd ? `cd ${s.cwd} 2>/dev/null; ` : '';
+  if (!validHost(s.host)) throw new Error(`invalid ssh host: ${s.host}`);
+  const env = `export AGENT_HUB_SESSION=${sq(s.id)} AGENT_HUB_PORT=${HOOK_PORT}`;
+  const cd = s.cwd ? `cd ${sqPath(s.cwd)} 2>/dev/null; ` : '';
   let remote;
   if (s.attach) {
     // attach to a tmux session that already runs on the server
-    remote = `${RPATH}; tmux attach -t "${safeName(s.attach)}"`;
+    remote = `${RPATH}; tmux attach -t ${sq(safeName(s.attach))}`;
   } else {
-    const agent = agentCommand(s, true);                                   // for inside tmux (escaped)
-    const plain = agent.replace(/\\"/g, '"').replace(/\\\$/g, '$');       // for the outer shell
-    const runPlain = `${plain ? plain + '; ' : ''}exec $SHELL -l`;
+    const agent = agentCommand(s, true);
+    const run = `${agent ? agent + '; ' : ''}exec $SHELL -l`;
     if (s.tmux) {
       // a running tmux server does not inherit the client env, so export again inside
-      const inner = `${env}; ${RPATH}; ${agent ? agent + '; ' : ''}exec \\$SHELL -l`;
+      const inner = `${env}; ${RPATH}; ${run}`;
       // servers without tmux: just run it
-      remote = `${env}; ${RPATH}; ${cd}if command -v tmux >/dev/null 2>&1; then tmux new -A -s hub-${slug(s)} "${inner}"; else ${runPlain}; fi`;
+      remote = `${env}; ${RPATH}; ${cd}if command -v tmux >/dev/null 2>&1; then tmux new -A -s ${sq('hub-' + slug(s))} ${sq(inner)}; else ${run}; fi`;
     } else {
-      remote = `${env}; ${RPATH}; ${cd}${runPlain}`;
+      remote = `${env}; ${RPATH}; ${cd}${run}`;
     }
   }
   const opts = ['-t', '-o', 'ServerAliveInterval=30', ...CTL, '-R', `${HOOK_PORT}:127.0.0.1:${HOOK_PORT}`].join(' ');
-  return `ssh ${opts} ${s.host} '${remote}'`;
+  return `ssh ${opts} -- ${sq(s.host)} ${sq(remote)}`;
 }
 
 // ---------- server discovery: tmux sessions + running agents ----------
@@ -278,14 +291,15 @@ setInterval(() => {
     // agents keep drawing (spinners) while busy, so a long-silent screen is idle even if a hook said 'working'
     if (m.state === 'working' && quiet > (m.hookWorking ? 15000 : 5000)) { m.hookWorking = false; setState(id, 'idle'); }
   }
-}, 500);
+}, 500).unref?.();   // don't keep a test process alive
 
 // ---------- hook server ----------
 function startHookServer() {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     if (req.method === 'POST' && url.pathname === '/hook') {
-      if (!tokenOk(req.headers['x-hub-token'])) { res.statusCode = 403; res.end(); req.resume(); return; }
+      const sm = meta.get(url.searchParams.get('sid'));
+      if (!sm || !tokenOk(req.headers['x-hub-token'], sm.scope)) { res.statusCode = 403; res.end(); req.resume(); return; }
       let body = '';
       req.on('data', c => (body += c));
       req.on('end', () => {
@@ -318,13 +332,20 @@ function startHookServer() {
 }
 
 // ---------- pty ----------
+const startGen = new Map();   // id -> generation; a newer start/stop cancels a start that is still awaiting
 async function startPty(s, cols, rows) {
   stopPty(s.id);
-  if (s.kind === 'ssh') await installRemoteHeader(s.host);
+  const gen = startGen.get(s.id);
+  if (s.kind === 'ssh') {
+    await installRemoteHeader(s.host);
+    if (startGen.get(s.id) !== gen) return;   // stopped or restarted while we were connecting
+  }
   const cwd = s.kind === 'local' && s.cwd ? s.cwd.replace(/^~/, os.homedir()) : os.homedir();
   // Run the command with -c instead of typing it: typed input is cut at macOS's 1024-byte canonical
   // limit. Drop into a shell afterwards. (-i keeps .zshrc functions such as claude/codex wrappers.)
-  const line = s.kind === 'ssh' ? sshLine(s) : agentCommand(s, false);
+  let line;
+  try { line = s.kind === 'ssh' ? sshLine(s) : agentCommand(s, false); }
+  catch (e) { win?.webContents.send('status', { id: s.id, state: 'exited', detail: String(e.message || e) }); return; }
   const args = line ? ['-l', '-i', '-c', `${line}; exec ${SHELL} -l -i`] : ['-l', '-i'];
   const p = pty.spawn(SHELL, args, {
     name: 'xterm-256color', cols: cols || 100, rows: rows || 30,
@@ -332,7 +353,7 @@ async function startPty(s, cols, rows) {
     env: { ...process.env, AGENT_HUB_SESSION: s.id, AGENT_HUB_PORT: String(HOOK_PORT), TERM: 'xterm-256color', COLORTERM: 'truecolor' },
   });
   ptys.set(s.id, p);
-  const m = { state: 'starting', lastOut: Date.now(), lastIn: 0, workStart: 0, buf: '', hookSeen: false, focused: false };
+  const m = { state: 'starting', lastOut: Date.now(), lastIn: 0, workStart: 0, buf: '', hookSeen: false, focused: false, scope: s.kind === 'ssh' ? s.host : 'local' };
   meta.set(s.id, m);
   win?.webContents.send('status', { id: s.id, state: 'starting' });
 
@@ -358,6 +379,7 @@ async function startPty(s, cols, rows) {
 }
 
 function stopPty(id) {
+  startGen.set(id, (startGen.get(id) || 0) + 1);
   const p = ptys.get(id);
   if (p) { ptys.delete(id); try { p.kill(); } catch {} }
   meta.delete(id);
