@@ -1,0 +1,74 @@
+# Agent Hub (프로토타입)
+
+[English](README.md)
+
+Claude Code · Codex · agy · SSH 원격 세션 · claude.ai 같은 웹 세션을 한 화면에서.
+
+```bash
+npm install
+npm start
+```
+
+## 테스트 완료 항목 (실제 환경)
+- 로컬 Claude Code: 폴더 신뢰 프롬프트 감지 → 카드 버튼으로 선택 → 브로드캐스트 프롬프트 → 권한 요청 카드(`Write · notes.txt — 권한 요청`, 옵션 3개) → 카드에서 승인 → 파일 생성 → 완료 카드
+- 로컬 Codex: 업데이트/한도 메뉴 감지 + 카드에서 Skip/No 선택 (워크스페이스 크레딧 소진으로 작업 자체는 불가)
+- SSH (tmux 있는 서버): tmux로 Claude 실행, 역방향 터널로 훅 수신, 원격 파일 생성, 앱 재시작 후 tmux 재접속, 기존 tmux 세션 붙기
+- SSH (tmux 없는 계정):  자동 폴백, 터널 훅 수신
+- 로그인 만료/크레딧 소진도 ⚠️ 카드로 표시
+
+## 쓰는 법
+- **＋ 새 세션** (⌘N): 로컬 / SSH 원격 / 웹 중 선택
+- **인박스(오른쪽)**: 입력 대기·작업 끝난 세션이 카드로 뜸 → 화면의 실제 선택지(예: `1. Yes / 2. … / 3. No`)가 버튼으로 나옴 → 클릭하면 화살표로 이동 후 Enter. Esc·텍스트 답장도 가능
+- **⚡ 자동 전환**: 입력 대기가 생기면 그 세션으로 화면 전환 (타이핑 중 4초는 안 뺏음)
+- ⌘1–9 세션 이동, ⌘] 첫 카드 답장칸으로, 타일 헤더 더블클릭 = 크게/작게
+- 하단 **브로드캐스트**: 체크한 세션 모두에 같은 프롬프트 전송
+- **🔭 서버 탐색**: 같은 서버(HostName)의 모든 계정을 한 번에 훑어서 tmux 세션은 '붙기', tmux 밖 에이전트는 '이 폴더에서 새 세션'
+- **🎨 테마**: Claude/Codex/Antigravity/Ocean/Dracula/Solarized/Forest/Rose/Paper(라이트)/Mono — 에이전트별 기본값, 타일마다 변경
+
+## 협업 룸 (🤝 New room)
+여러 에이전트가 하나의 대화를 공유하며 같이 일합니다. 모두 헤드리스로 구동돼요.
+| 에이전트 | 방식 |
+|---|---|
+| Claude Code | `claude -p --output-format stream-json` (도구 사용·비용 실시간 표시) |
+| Codex | `codex exec` |
+| agy | `agy -p --output-format json` |
+| Ollama | HTTP API (원격은 앱이 SSH 터널을 자동으로 염, 로컬은 꺼져 있으면 자동 시작) |
+
+모드
+- **🗣 Roundtable**: 각자 답 → 서로의 답을 읽고 비판·수정 (N라운드) → ★ 참가자가 최종 정리
+- **🛠 Build loop**: Planner 계획 → Builder가 작업 폴더 수정 → Reviewer가 `APPROVED`/`CHANGES REQUESTED` (최대 N회). 바뀐 파일 내용을 리뷰어에게 자동 첨부하므로 Ollama도 리뷰 가능
+- **💬 Group chat**: 차례로 답하고 `@이름`으로 다른 에이전트에게 넘김 (최대 8번 연쇄)
+
+안전장치: 파일 수정은 Builder만, 그것도 "Allow edits"를 켰을 때만. 나머지는 읽기 전용. Stop 버튼, 메시지별 비용 표시, 끝나면 인박스 카드.
+
+## 남은 한도 (사이드바 USAGE LEFT)
+- Claude Code `/usage`, Codex `/status`를 숨은 터미널에서 실행해 화면을 읽음 (모델 호출·토큰 사용 없음)
+- agy는 `agy usage` 출력을 그대로 읽음
+- 15분마다 자동 갱신, ⟳ 로 즉시 갱신. 원격 세션/룸 참가자가 있으면 그 계정 한도도 표시
+
+## Ollama
+- 새 세션 → 에이전트 Ollama → 모델 선택 (로컬·원격). 꺼져 있으면 "Start Ollama" 버튼
+- 서버 탐색에서 원격 서버의 모델 목록이 버튼으로 나옴
+
+## 한계
+- tmux 밖에서 다른 터미널이 띄운 에이전트(`claude --resume` on pts/N)는 화면을 가져올 수 없음 → 다음부터는 허브에서 tmux로 띄우면 어디서든 다시 붙을 수 있음
+- Codex/agy/Ollama 터미널 세션은 훅 없이 화면 휴리스틱으로만 상태 판단
+- 원격 Claude의 한도(/usage)는 그 계정이 신뢰한 폴더에서만 읽을 수 있음 → 그 서버에 세션을 한 번 열어 두면 그 폴더를 사용
+- Build loop의 Builder는 이 Mac의 Claude/Codex/agy만 가능 (작업 폴더를 직접 수정하므로)
+- GPU 없는 서버의 Ollama는 느리고 서버에 부하를 줌
+
+## 상태 감지
+1. **Claude Code 훅** (정확): Claude 세션은 `claude --settings <훅 JSON>`으로 실행되어
+   `Notification/Stop/UserPromptSubmit/PreToolUse` 이벤트를 `127.0.0.1:47777/hook`으로 POST. 타일에 `hook` 표시.
+   기존 `~/.claude/settings.json`은 건드리지 않음.
+2. **출력 휴리스틱** (Codex, agy 등): 출력이 흐르면 작업 중, 멈췄을 때 `Do you want to… / (y/n) / Approve` 같은 패턴이면 입력 대기.
+
+## SSH 원격
+`ssh -t -R 47777:127.0.0.1:47777 host '…'` 로 접속 → 원격의 훅이 역방향 터널로 로컬 허브에 도착.
+"tmux로 유지"를 켜면 원격에 `hub-<이름>` tmux 세션으로 돌아서 연결이 끊겨도 에이전트가 계속 돌고, 다시 시작하면 이어붙음.
+(원격에 `curl`이 있어야 훅이 동작)
+
+## 파일
+- `main.js` — pty/SSH 실행, 훅 서버, 상태 추적, 알림·Dock 배지
+- `renderer.js` — 타일, 인박스 카드, 브로드캐스트, 단축키
+- 스모크 테스트: `AGENT_HUB_SMOKE=/tmp/shot.png npx electron .`

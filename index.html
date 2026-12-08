@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Agent Hub</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="brand"><span class="logo">◎</span> Agent Hub</div>
+    <div class="summary" id="summary"></div>
+    <div class="section-label" data-i18n="Sessions">Sessions</div>
+    <ul id="session-list"></ul>
+    <button id="add-btn" class="primary" data-i18n="＋ New session">＋ New session</button>
+    <button id="disc-btn" data-i18n="🔭 Discover servers">🔭 Discover servers</button>
+    <button id="room-btn" data-i18n="🤝 New room">🤝 New room</button>
+    <div id="usage-panel"></div>
+    <label class="toggle" data-i18n-title="Jump to a session when it needs input (never while you are typing)">
+      <input type="checkbox" id="auto-follow"> <span data-i18n="⚡ Auto-follow">⚡ Auto-follow</span>
+    </label>
+    <div class="layout-switch">
+      <button data-layout="grid" class="active" data-i18n="▦ Grid">▦ Grid</button>
+      <button data-layout="focus" data-i18n="▣ Focus">▣ Focus</button>
+    </div>
+    <div class="foot">
+      <span id="foot"></span>
+      <span class="lang-switch">
+        <button data-lang="en">EN</button><button data-lang="ko">한국어</button>
+      </span>
+    </div>
+  </aside>
+
+  <main>
+    <section id="tiles"></section>
+    <div id="empty" class="empty">
+      <div class="empty-title" data-i18n="Add an agent to get started">Add an agent to get started</div>
+      <div class="empty-sub" data-i18n="Bring local Claude Code · Codex · agy, SSH servers and web sessions like claude.ai onto one screen.">Bring local Claude Code · Codex · agy, SSH servers and web sessions like claude.ai onto one screen.</div>
+      <button class="primary" id="empty-add" data-i18n="＋ New session">＋ New session</button>
+    </div>
+    <footer id="broadcast">
+      <div class="bc-targets" id="bc-targets"></div>
+      <div class="bc-row">
+        <textarea id="bc-input" rows="1" data-i18n-ph="Send the same prompt to every selected terminal session  (⌘↵ to send)"></textarea>
+        <button id="bc-send" class="primary" data-i18n="Broadcast">Broadcast</button>
+      </div>
+    </footer>
+  </main>
+
+  <aside id="inbox">
+    <div class="inbox-head">
+      <span data-i18n="Inbox">Inbox</span><span class="count" id="inbox-count">0</span>
+      <span class="hint" data-i18n="⌘] next card">⌘] next card</span>
+    </div>
+    <div id="cards"></div>
+    <div id="inbox-empty" class="inbox-empty">
+      <div class="big">☕</div>
+      <span data-i18n="All quiet — everyone is working or idle.">All quiet — everyone is working or idle.</span><br>
+      <span data-i18n="Sessions that need input or just finished show up here as cards.">Sessions that need input or just finished show up here as cards.</span>
+    </div>
+  </aside>
+
+  <dialog id="dlg">
+    <form method="dialog" id="dlg-form">
+      <h2 data-i18n="New session">New session</h2>
+      <div class="seg" id="kind-seg">
+        <button type="button" data-kind="local" class="active" data-i18n="💻 Local">💻 Local</button>
+        <button type="button" data-kind="ssh" data-i18n="🌐 SSH">🌐 SSH</button>
+        <button type="button" data-kind="web" data-i18n="🪟 Web">🪟 Web</button>
+      </div>
+
+      <label><span data-i18n="Name">Name</span><input name="name" data-i18n-ph="e.g. api-refactor" autocomplete="off"></label>
+
+      <div class="only term">
+        <label><span data-i18n="Agent">Agent</span>
+          <select name="agent">
+            <option value="claude">Claude Code</option>
+            <option value="codex">Codex</option>
+            <option value="agy">agy (Antigravity)</option>
+            <option value="ollama">Ollama</option>
+            <option value="shell" data-i18n="Shell only">Shell only</option>
+            <option value="custom" data-i18n="Custom…">Custom…</option>
+          </select>
+        </label>
+        <label class="only ollama"><span data-i18n="Model">Model</span><select name="model"></select><small id="ollama-note" class="muted"></small></label>
+        <label class="only custom"><span data-i18n="Command">Command</span><input name="command" placeholder="aider --model …"></label>
+      </div>
+
+      <div class="only ssh">
+        <label><span data-i18n="Host (~/.ssh/config)">Host (~/.ssh/config)</span>
+          <input name="host" list="hosts" data-i18n-ph="devbox or user@10.0.0.5">
+          <datalist id="hosts"></datalist>
+        </label>
+        <label class="check"><input type="checkbox" name="tmux" checked> <span data-i18n="Keep alive in tmux (the agent keeps running if you disconnect; reopening reattaches)">Keep alive in tmux (the agent keeps running if you disconnect; reopening reattaches)</span></label>
+      </div>
+
+      <label class="only term"><span data-i18n="Working folder">Working folder</span><input name="cwd" placeholder="~/projects/foo"></label>
+      <label class="only term"><span data-i18n="Theme">Theme</span><select name="theme" id="f-theme"></select></label>
+
+      <div class="only web">
+        <label><span data-i18n="Site">Site</span>
+          <select name="preset">
+            <option value="https://claude.ai/new" data-i18n="Claude chat">Claude chat</option>
+            <option value="https://claude.ai/code" data-i18n="Claude Code (cloud sessions)">Claude Code (cloud sessions)</option>
+            <option value="https://chatgpt.com/codex" data-i18n="Codex cloud">Codex cloud</option>
+            <option value="https://gemini.google.com/app">Gemini</option>
+            <option value="custom" data-i18n="Custom…">Custom…</option>
+          </select>
+        </label>
+        <label class="only url">URL<input name="url" placeholder="https://…"></label>
+      </div>
+
+      <div class="dlg-actions">
+        <button value="cancel" formnovalidate data-i18n="Cancel">Cancel</button>
+        <button value="ok" class="primary" data-i18n="Add">Add</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="disc">
+    <div class="disc-head"><h2 data-i18n="🔭 Discover servers">🔭 Discover servers</h2><span class="muted" data-i18n="Attach to tmux sessions directly; for agents outside tmux, open a new session in the same folder.">Attach to tmux sessions directly; for agents outside tmux, open a new session in the same folder.</span><span class="spacer"></span><button id="disc-close" data-i18n="Close">Close</button></div>
+    <div id="disc-servers"></div>
+    <div id="disc-results"></div>
+  </dialog>
+
+  <dialog id="room-dlg">
+    <form method="dialog" id="room-form">
+      <h2 data-i18n="🤝 New room">🤝 New room</h2>
+      <label><span data-i18n="Name">Name</span><input name="name" data-i18n-ph="e.g. api-refactor" autocomplete="off"></label>
+      <div class="seg" id="mode-seg">
+        <button type="button" data-mode="roundtable" class="active" data-i18n="🗣 Roundtable">🗣 Roundtable</button>
+        <button type="button" data-mode="build" data-i18n="🛠 Build loop">🛠 Build loop</button>
+        <button type="button" data-mode="chat" data-i18n="💬 Group chat">💬 Group chat</button>
+      </div>
+      <div class="muted mode-help" id="mode-help"></div>
+      <label><span data-i18n="Task">Task</span><textarea name="task" rows="3" data-i18n-ph="What should the agents work on together?"></textarea></label>
+      <div class="row2">
+        <label><span data-i18n="Workspace folder">Workspace folder</span><input name="cwd" placeholder="~/projects/foo"></label>
+        <label class="small-field"><span data-i18n="Rounds">Rounds</span><input name="rounds" type="number" min="1" max="5" value="2"></label>
+      </div>
+      <label class="only-build"><span data-i18n="Verify command (run by Agent Hub after each build; optional)">Verify command (run by Agent Hub after each build; optional)</span><input name="verify" placeholder="python3 -m pytest -q"></label>
+      <label class="check only-build"><input type="checkbox" name="allowEdits"> <span data-i18n="Allow the builder to edit files in the workspace">Allow the builder to edit files in the workspace</span></label>
+      <div class="plist-head"><span data-i18n="Participants">Participants</span><span class="spacer"></span><button type="button" class="sm" id="p-add" data-i18n="＋ Add">＋ Add</button></div>
+      <div id="plist"></div>
+      <div class="dlg-actions">
+        <button value="cancel" formnovalidate data-i18n="Cancel">Cancel</button>
+        <button value="ok" class="primary" data-i18n="Create & start">Create &amp; start</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="i18n.js"></script>
+  <script src="renderer.js"></script>
+  <script src="rooms.js"></script>
+  <script src="usage-ui.js"></script>
+</body>
+</html>

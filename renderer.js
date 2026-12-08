@@ -1,0 +1,743 @@
+// Agent Hub — renderer
+const $ = s => document.querySelector(s);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const AGENT_LABEL = { ollama: 'Ollama', claude: 'Claude Code', codex: 'Codex', agy: 'agy', shell: 'Shell', custom: 'Custom' };
+const STATE_KEY = { starting: 'Starting', working: 'Working', waiting: 'Needs input', idle: 'Idle', exited: 'Exited', stopped: 'Stopped', web: 'Web' };
+const stateLabel = st => t(STATE_KEY[st] || st);
+
+// ---------- 테마 ----------
+const ANSI_DARK = { black: '#1d1f24', red: '#e06c75', green: '#98c379', yellow: '#e5c07b', blue: '#61afef', magenta: '#c678dd', cyan: '#56b6c2', white: '#c8ccd4',
+  brightBlack: '#5c6370', brightRed: '#ef8a91', brightGreen: '#b5e08e', brightYellow: '#f0d197', brightBlue: '#84c2f5', brightMagenta: '#d69be6', brightCyan: '#7fd0db', brightWhite: '#ffffff' };
+const THEMES = {
+  claude:    { label: 'Claude',     accent: '#d97757', term: { ...ANSI_DARK, background: '#1c1714', foreground: '#ece2d6', cursor: '#d97757', selectionBackground: '#d9775744' } },
+  codex:     { label: 'Codex',      accent: '#10a37f', term: { ...ANSI_DARK, background: '#0a100d', foreground: '#d2eadb', cursor: '#10a37f', selectionBackground: '#10a37f44', green: '#3ccf91' } },
+  agy:       { label: 'Antigravity',accent: '#8ab4f8', term: { ...ANSI_DARK, background: '#0f1222', foreground: '#dce3ff', cursor: '#8ab4f8', selectionBackground: '#8ab4f844', blue: '#8ab4f8', magenta: '#b39dfa' } },
+  ocean:     { label: 'Ocean',      accent: '#4fb3d9', term: { ...ANSI_DARK, background: '#0b1620', foreground: '#cfe3ef', cursor: '#4fb3d9', selectionBackground: '#4fb3d944' } },
+  dracula:   { label: 'Dracula',    accent: '#bd93f9', term: { background: '#282a36', foreground: '#f8f8f2', cursor: '#ff79c6', selectionBackground: '#44475a', black: '#21222c', red: '#ff5555', green: '#50fa7b', yellow: '#f1fa8c', blue: '#bd93f9', magenta: '#ff79c6', cyan: '#8be9fd', white: '#f8f8f2', brightBlack: '#6272a4', brightRed: '#ff6e6e', brightGreen: '#69ff94', brightYellow: '#ffffa5', brightBlue: '#d6acff', brightMagenta: '#ff92df', brightCyan: '#a4ffff', brightWhite: '#ffffff' } },
+  solarized: { label: 'Solarized',  accent: '#b58900', term: { background: '#002b36', foreground: '#93a1a1', cursor: '#b58900', selectionBackground: '#073642', black: '#073642', red: '#dc322f', green: '#859900', yellow: '#b58900', blue: '#268bd2', magenta: '#d33682', cyan: '#2aa198', white: '#eee8d5', brightBlack: '#586e75', brightRed: '#cb4b16', brightGreen: '#93a1a1', brightYellow: '#839496', brightBlue: '#839496', brightMagenta: '#6c71c4', brightCyan: '#93a1a1', brightWhite: '#fdf6e3' } },
+  forest:    { label: 'Forest',     accent: '#a3be8c', term: { ...ANSI_DARK, background: '#141a14', foreground: '#d8e0cc', cursor: '#a3be8c', selectionBackground: '#a3be8c33' } },
+  rose:      { label: 'Rose',       accent: '#eb6f92', term: { ...ANSI_DARK, background: '#191724', foreground: '#e0def4', cursor: '#eb6f92', selectionBackground: '#eb6f9233', red: '#eb6f92', yellow: '#f6c177', cyan: '#9ccfd8', magenta: '#c4a7e7' } },
+  paper:     { label: 'Paper (light)', accent: '#c2410c', light: true, term: { background: '#f7f5ef', foreground: '#2b2b2b', cursor: '#c2410c', cursorAccent: '#f7f5ef', selectionBackground: '#c2410c33', black: '#2b2b2b', red: '#b42318', green: '#2f7d32', yellow: '#9a6700', blue: '#1d4ed8', magenta: '#8e24aa', cyan: '#0e7490', white: '#6b6b6b', brightBlack: '#555', brightRed: '#d92d20', brightGreen: '#3b9a3f', brightYellow: '#b07d00', brightBlue: '#2563eb', brightMagenta: '#a42fc1', brightCyan: '#0891b2', brightWhite: '#333' } },
+  ollama:    { label: 'Ollama',     accent: '#e8e8e8', term: { ...ANSI_DARK, background: '#121212', foreground: '#e6e6e6', cursor: '#ffffff', selectionBackground: '#ffffff30' } },
+  mono:      { label: 'Mono',       accent: '#a0a4ab', term: { ...ANSI_DARK, background: '#000000', foreground: '#c0c0c0', cursor: '#ffffff', selectionBackground: '#ffffff33' } },
+};
+const AGENT_THEME = { claude: 'claude', codex: 'codex', agy: 'agy', ollama: 'ollama', shell: 'ocean', custom: 'mono' };
+const themeOf = s => THEMES[s.theme] || THEMES[AGENT_THEME[s.agent]] || THEMES.ocean;
+
+// t() 가 루프 변수(t)에 가려지는 곳에서 쓰는 별칭
+const tr = (s, v) => t(s, v);
+// main 프로세스가 보내는 상태 설명(영어)을 현재 언어로
+function detailText(d) {
+  if (!d) return '';
+  const m = /^(.*) — permission request$/.exec(d);
+  if (m) return t('{t} — permission request', { t: m[1] });
+  return t(d);
+}
+
+let sessions = [];
+let hosts = [];          // [{ alias, hostname, user }]
+const hostOf = alias => hosts.find(h => h.alias === alias);
+const shortHost = hn => /^\d+\.\d+\.\d+\.(\d+)$/.test(hn) ? '.' + hn.split('.').pop() : hn;
+const views = new Map();   // id -> { tile, term, fit, webview, running }
+const status = new Map();  // id -> { state, detail, hook }
+const inbox = new Map();   // id -> { kind: 'waiting'|'done', detail, ts }
+let layout = localStorage.getItem('layout') || 'grid';
+let focusedId = null;
+let lastTypedAt = 0;
+let autoFollow = localStorage.getItem('autoFollow') === '1';
+
+const uid = () => Math.random().toString(36).slice(2, 8);
+const persist = () => window.hub.saveSessions(sessions);
+const isTerm = s => s.kind === 'local' || s.kind === 'ssh';
+
+// ---------- 초기화 ----------
+(async function init() {
+  // rooms.js / usage-ui.js 까지 다 로드된 뒤에 저장된 세션을 복원
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r));
+  const info = await window.hub.init();
+  sessions = info.sessions;
+  hosts = info.hosts;
+  $('#hosts').innerHTML = hosts.map(h => `<option value="${esc(h.alias)}">${esc(h.user)}@${esc(h.hostname)}</option>`).join('');
+  $('#f-theme').innerHTML = `<option value="">${esc(t('Agent default'))}</option>` + Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${esc(t.label)}</option>`).join('');
+  $('#foot').textContent = `hook :${info.port}`;
+  for (const s of sessions) createTile(s, { autostart: false });
+  focusedId = sessions[0]?.id || null;
+  $('#auto-follow').checked = autoFollow;
+  setLang(LANG);
+  applyLayout();
+  render();
+})();
+
+// ---------- 타일 ----------
+function createTile(s, { autostart }) {
+  const tile = el('div', 'tile');
+  tile.dataset.id = s.id;
+  tile.innerHTML = `
+    <div class="tile-head">
+      <span class="dot"></span>
+      <span class="t-name">${esc(s.name)}</span>
+      <span class="t-meta">${esc(metaLabel(s))}</span>
+      <span class="chip hook-chip" hidden>hook</span>
+      <span class="spacer"></span>
+      ${isTerm(s) ? '<button class="ic" data-act="theme" data-i18n-title="Theme">🎨</button><button class="ic" data-act="restart" data-i18n-title="Restart">↻</button>' : '<button class="ic" data-act="reload" data-i18n-title="Reload">↻</button>'}
+      <button class="ic" data-act="max" data-i18n-title="Maximize">⤢</button>
+      <button class="ic" data-act="close" data-i18n-title="Close session">✕</button>
+    </div>
+    <div class="tile-body"></div>`;
+  const body = tile.querySelector('.tile-body');
+  const v = { tile, running: false };
+  views.set(s.id, v);
+
+  if (isTerm(s)) {
+    const term = new Terminal({
+      fontFamily: '"SF Mono", Menlo, "D2Coding", monospace', fontSize: 12.5, lineHeight: 1.15,
+      cursorBlink: true, allowProposedApi: true, scrollback: 5000, macOptionIsMeta: true,
+      theme: themeOf(s).term,
+    });
+    const fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open(body);
+    term.onData(d => { lastTypedAt = Date.now(); window.hub.write(s.id, d); });
+    term.textarea?.addEventListener('focus', () => setFocus(s.id, { fromUser: true }));
+    Object.assign(v, { term, fit });
+    new ResizeObserver(() => refit(s.id)).observe(body);
+
+    const overlay = el('div', 'overlay', `<button class="primary" data-i18n="▶ Start">${t('▶ Start')}</button><div class="ov-sub">${esc(startHint(s))}</div>`);
+    overlay.querySelector('button').onclick = () => startSession(s.id);
+    body.appendChild(overlay);
+    v.overlay = overlay;
+    status.set(s.id, { state: 'stopped' });
+    if (autostart) requestAnimationFrame(() => startSession(s.id));
+  } else if (s.kind === 'room') {
+    createRoomView(s, v, body);
+  } else {
+    const wv = document.createElement('webview');
+    wv.setAttribute('src', s.url);
+    wv.setAttribute('partition', 'persist:agenthub');
+    wv.setAttribute('allowpopups', '');
+    body.appendChild(wv);
+    v.webview = wv;
+    wv.addEventListener('page-title-updated', e => {
+      tile.querySelector('.t-meta').textContent = `${metaLabel(s)} · ${e.title}`.slice(0, 80);
+    });
+    wv.addEventListener('focus', () => setFocus(s.id, { fromUser: true }));
+    status.set(s.id, { state: 'web' });
+  }
+
+  tile.addEventListener('mousedown', () => setFocus(s.id, { fromUser: true }));
+  tile.querySelector('.tile-head').addEventListener('dblclick', () => toggleMax(s.id));
+  tile.querySelectorAll('[data-act]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const act = b.dataset.act;
+    if (act === 'restart') startSession(s.id);
+    if (act === 'reload') s.kind === 'room' ? runRoom(s) : v.webview?.reload();
+    if (act === 'max') toggleMax(s.id);
+    if (act === 'theme') themeMenu(s, b);
+    if (act === 'close') removeSession(s.id);
+  });
+  $('#tiles').appendChild(tile);
+  applyStaticI18n(tile);
+  applyTheme(s);
+}
+
+function applyTheme(s) {
+  const v = views.get(s.id); if (!v) return;
+  const t = themeOf(s);
+  v.tile.style.setProperty('--t-accent', t.accent);
+  v.tile.style.setProperty('--t-bg', t.term.background);
+  v.tile.classList.toggle('light', !!t.light);
+  if (v.term) v.term.options.theme = t.term;
+}
+
+function themeMenu(s, anchor) {
+  document.querySelector('.theme-pop')?.remove();
+  const pop = el('div', 'theme-pop');
+  const cur = s.theme || AGENT_THEME[s.agent];
+  pop.innerHTML = Object.entries(THEMES).map(([k, t]) =>
+    `<button data-k="${k}" class="${k === cur ? 'on' : ''}"><span class="sw" style="background:${t.term.background};border-color:${t.accent}"><i style="background:${t.accent}"></i></span>${esc(t.label)}</button>`).join('');
+  const r = anchor.getBoundingClientRect();
+  Object.assign(pop.style, { top: r.bottom + 4 + 'px', left: Math.min(r.left - 120, innerWidth - 200) + 'px' });
+  pop.onclick = e => {
+    const k = e.target.closest('button')?.dataset.k; if (!k) return;
+    s.theme = k; persist(); applyTheme(s); renderSidebar(); pop.remove();
+  };
+  document.body.appendChild(pop);
+  setTimeout(() => document.addEventListener('mousedown', function off(ev) { if (!pop.contains(ev.target)) { pop.remove(); document.removeEventListener('mousedown', off); } }), 0);
+}
+
+function metaLabel(s) {
+  if (s.kind === 'web') return t('Web') + ' · ' + new URL(s.url).host;
+  if (s.kind === 'room') return roomMeta(s);
+  const h = hostOf(s.host);
+  const where = s.kind === 'ssh' ? `${h ? h.user + '@' + shortHost(h.hostname) : s.host}${s.attach ? ' · tmux:' + s.attach : s.tmux ? ' · tmux' : ''}` : 'local';
+  return `${AGENT_LABEL[s.agent] || s.agent}${s.model ? ' ' + s.model : ''} · ${where}${s.cwd ? ' · ' + s.cwd : ''}`;
+}
+function startHint(s) {
+  if (s.kind !== 'ssh') return t('Run {a}', { a: AGENT_LABEL[s.agent] });
+  return `ssh ${s.host}` + (s.attach ? t(' → attach to tmux session "{n}"', { n: s.attach }) : s.tmux ? t(' → run in tmux / reattach') : '');
+}
+
+function startSession(id) {
+  const s = sessions.find(x => x.id === id); const v = views.get(id);
+  if (!s || !v?.term) return;
+  v.overlay.hidden = true;
+  v.term.reset();
+  v.fit.fit();
+  window.hub.start(s, v.term.cols, v.term.rows);
+  v.running = true;
+  v.term.focus();
+  renderTargets();
+}
+
+function refit(id) {
+  const v = views.get(id);
+  if (!v?.fit || v.tile.offsetParent === null) return;
+  try {
+    v.fit.fit();
+    clearTimeout(v.rt);
+    v.rt = setTimeout(() => window.hub.resize(id, v.term.cols, v.term.rows), 60);
+  } catch {}
+}
+
+function removeSession(id) {
+  const s = sessions.find(x => x.id === id);
+  if (!confirm(t('Close "{n}"?', { n: s?.name }) + (s?.kind === 'ssh' && (s.tmux || s.attach) ? '\n' + t('(The remote tmux session keeps running on the server)') : ''))) return;
+  window.hub.stop(id);
+  const v = views.get(id);
+  v?.term?.dispose();
+  v?.tile.remove();
+  views.delete(id); status.delete(id); inbox.delete(id);
+  sessions = sessions.filter(x => x.id !== id);
+  persist();
+  if (focusedId === id) focusedId = sessions[0]?.id || null;
+  applyLayout(); render();
+}
+
+// ---------- 포커스 / 레이아웃 ----------
+function setFocus(id, { fromUser = false, reveal = false } = {}) {
+  if (!views.has(id)) return;
+  const changed = focusedId !== id;
+  focusedId = id;
+  window.hub.focus(id);
+  for (const [k, v] of views) v.tile.classList.toggle('focused', k === id);
+  if (layout === 'focus' && changed) applyLayout();
+  if (reveal) {
+    const v = views.get(id);
+    v.tile.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    v.tile.classList.remove('flash'); void v.tile.offsetWidth; v.tile.classList.add('flash');
+    if (!fromUser) v.term?.focus();
+  }
+  if (fromUser && inbox.get(id)?.kind === 'done') { inbox.delete(id); renderInbox(); }
+  renderSidebar();
+}
+
+function toggleMax(id) {
+  layout = layout === 'focus' && focusedId === id ? 'grid' : 'focus';
+  focusedId = id;
+  localStorage.setItem('layout', layout);
+  applyLayout(); render();
+}
+
+function applyLayout() {
+  const tiles = $('#tiles');
+  tiles.dataset.layout = layout;
+  const n = sessions.length;
+  const cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
+  tiles.style.setProperty('--cols', cols);
+  for (const [id, v] of views) {
+    v.tile.hidden = layout === 'focus' && id !== focusedId;
+    v.tile.classList.toggle('focused', id === focusedId);
+  }
+  document.querySelectorAll('.layout-switch button').forEach(b => b.classList.toggle('active', b.dataset.layout === layout));
+  $('#empty').hidden = n > 0;
+  requestAnimationFrame(() => { for (const id of views.keys()) refit(id); });
+}
+
+document.querySelectorAll('.layout-switch button').forEach(b => b.onclick = () => {
+  layout = b.dataset.layout; localStorage.setItem('layout', layout); applyLayout();
+});
+$('#auto-follow').onchange = e => { autoFollow = e.target.checked; localStorage.setItem('autoFollow', autoFollow ? '1' : '0'); };
+
+// ---------- 상태 이벤트 ----------
+window.hub.on('pty:data', ({ id, data }) => {
+  const v = views.get(id);
+  // xterm은 비동기로 파싱하므로 파싱이 끝난 뒤 카드 미리보기를 갱신
+  v?.term?.write(data, () => { if (inbox.has(id)) schedulePreview(id); });
+});
+window.hub.on('pty:exit', ({ id, exitCode }) => {
+  const v = views.get(id); if (!v) return;
+  v.running = false;
+  v.term?.write(`\r\n\x1b[90m${t('[process exited: {c}] press ↻ to restart', { c: exitCode })}\x1b[0m\r\n`);
+});
+window.hub.on('hook', ({ id }) => {
+  const st = status.get(id); if (st) st.hook = true;
+  const chip = views.get(id)?.tile.querySelector('.hook-chip'); if (chip) chip.hidden = false;
+});
+window.hub.on('status', ({ id, state, detail }) => {
+  const old = status.get(id) || {};
+  const prev = old.state;
+  const now = Date.now();
+  const st = { ...old, state, detail };
+  if (state === 'starting') st.startedAt = now;
+  if (state === 'working' && prev !== 'working') st.workSince = now;
+  status.set(id, st);
+
+  if (state === 'waiting') {
+    inbox.set(id, { kind: 'waiting', detail, ts: now });
+    follow(id);
+  } else if (state === 'idle' && prev === 'working') {
+    // 시작 직후 첫 idle과 짧은 출력은 '작업 끝'으로 치지 않음
+    const meaningful = st.hook || (now - (st.startedAt || 0) > 15000 && now - (st.workSince || now) > 8000);
+    const watching = focusedId === id && document.hasFocus() && now - lastTypedAt < 60000;
+    if (meaningful && !watching)
+      inbox.set(id, { kind: 'done', detail, ts: Date.now() });
+  } else if (['working', 'starting', 'stopped', 'exited'].includes(state)) {
+    inbox.delete(id);
+  }
+  render();
+});
+window.hub.on('focus-session', id => { if (layout !== 'focus') layout = 'focus'; setFocus(id, { reveal: true }); applyLayout(); });
+
+// 자동 전환: 타이핑 중(4초 이내)이면 뺏지 않는다
+function follow(id) {
+  if (!autoFollow || focusedId === id) return;
+  if (Date.now() - lastTypedAt < 4000) return;
+  setFocus(id, { reveal: true });
+}
+
+// ---------- 렌더 ----------
+function render() { renderSidebar(); renderInbox(); renderTargets(); renderTiles(); }
+
+function renderTiles() {
+  for (const [id, v] of views) {
+    const st = status.get(id)?.state || 'stopped';
+    v.tile.dataset.state = st;
+    v.tile.querySelector('.dot').title = stateLabel(st);
+  }
+}
+
+function renderSidebar() {
+  const list = $('#session-list');
+  list.innerHTML = '';
+  const groupOf = s => s.kind === 'web' ? '~web' : s.kind === 'local' ? '~local' : s.kind === 'room' ? '~rooms' : (h => h ? h.hostname : s.host)(hostOf(s.host));
+  const groupName = g => g === '~web' ? t('Web') : g === '~local' ? t('Local') : g === '~rooms' ? t('Rooms') : t('Server {h}', { h: shortHost(g) });
+  let lastGroup = null;
+  const ordered = [...sessions].map((s, i) => [s, i]).sort((a, b) => {
+    const ga = groupOf(a[0]), gb = groupOf(b[0]);
+    const rank = g => g === '~rooms' ? 0 : g === '~local' ? 1 : g === '~web' ? 3 : 2;
+    return rank(ga) - rank(gb) || ga.localeCompare(gb) || a[1] - b[1];
+  });
+  ordered.forEach(([s, i]) => {
+    const g = groupOf(s);
+    if (g !== lastGroup) { list.appendChild(el('li', 'g-head', esc(groupName(g)))); lastGroup = g; }
+    const st = status.get(s.id)?.state || 'stopped';
+    const li = el('li', `s-item ${s.id === focusedId ? 'active' : ''}`);
+    li.dataset.state = st;
+    li.style.setProperty('--t-accent', themeOf(s).accent);
+    li.innerHTML = `<span class="dot"></span>
+      <span class="s-text"><span class="s-name">${esc(s.name)}</span>
+      <span class="s-sub">${esc(s.kind === 'web' ? new URL(s.url).host : s.kind === 'room' ? roomMeta(s) : (AGENT_LABEL[s.agent] + (s.kind === 'ssh' ? ' · ' + (hostOf(s.host)?.user || s.host) : '')))}</span></span>
+      <span class="s-state">${esc(stateLabel(st))}</span>${i < 9 ? `<kbd>⌘${i + 1}</kbd>` : ''}`;
+    li.onclick = () => setFocus(s.id, { reveal: true });
+    list.appendChild(li);
+  });
+  const counts = { working: 0, waiting: 0 };
+  for (const st of status.values()) if (st.state in counts) counts[st.state]++;
+  $('#summary').innerHTML = `<span class="pill working">${t('● {n} working', { n: counts.working })}</span><span class="pill waiting">${t('● {n} waiting', { n: counts.waiting })}</span>`;
+}
+
+function renderTargets() {
+  const box = $('#bc-targets');
+  const prev = new Set([...box.querySelectorAll('input:checked')].map(i => i.value));
+  const seen = new Set([...box.querySelectorAll('input:not([disabled])')].map(i => i.value));
+  const terms = sessions.filter(isTerm);
+  box.innerHTML = terms.length ? `<span class="bc-label">${t('Send to')}</span>` : '';
+  for (const s of terms) {
+    const running = views.get(s.id)?.running;
+    const lab = el('label', 'tgt' + (running ? '' : ' off'));
+    // 새로 실행된 에이전트 세션은 기본 체크, 이후엔 사용자가 고른 대로 유지
+    const checked = seen.has(s.id) ? prev.has(s.id) : s.agent !== 'shell';
+    lab.innerHTML = `<input type="checkbox" value="${s.id}" ${checked ? 'checked' : ''} ${running ? '' : 'disabled'}> ${esc(s.name)}`;
+    box.appendChild(lab);
+  }
+  $('#broadcast').hidden = terms.length === 0;
+}
+
+// ---------- 인박스 카드 ----------
+function tailLines(id, n = 14) {
+  const term = views.get(id)?.term; if (!term) return roomPreview(id);
+  const buf = term.buffer.active;
+  const end = buf.length - 1;   // 커서 아래(입력 박스 하단·상태줄)까지 읽어야 잘라낼 수 있음
+  const lines = [];
+  for (let y = end; y >= 0 && lines.length < n + 40; y--) lines.unshift(buf.getLine(y)?.translateToString(true) ?? '');
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  // tmux 상태줄 제거 ([세션]0:bash* "host" 13:25 08-Dec-26)
+  while (lines.length && /^\[[^\]]+\].*\d{1,2}:\d{2}/.test(lines[lines.length - 1])) lines.pop();
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  // Claude/Codex 하단 입력 박스(── ❯ ──)와 그 아래 상태줄은 잘라내서 실제 응답이 보이게
+  const SEP = /^\s*[─━]{8,}\s*$/;
+  for (let i = lines.length - 1, seen = 0; i >= 0; i--) {
+    if (SEP.test(lines[i]) && ++seen === 2) {
+      const box = lines.slice(i + 1).join('\n');
+      if (/^\s*[❯›>]/m.test(box) && !parseMenuFrom(lines.slice(i))) lines.length = i;
+      break;
+    }
+  }
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  // 빈 줄 연속 압축
+  const out = [];
+  for (const l of lines) if (l.trim() || (out.length && out[out.length - 1].trim())) out.push(l);
+  return out.slice(-n).join('\n');
+}
+
+// 화면에서 선택 메뉴(❯ / › 표시가 있는 옵션 목록)를 읽어 버튼으로 만든다
+function parseMenu(id) {
+  const term = views.get(id)?.term; if (!term) return null;
+  const b = term.buffer.active;
+  const end = b.length - 1;
+  const lines = [];
+  for (let y = Math.max(0, end - 40); y <= end; y++) lines.push(b.getLine(y)?.translateToString(true) ?? '');
+  return parseMenuFrom(lines);
+}
+function parseMenuFrom(lines) {
+  const MARK = /^(\s*)[❯›>]\s+(\S.*)$/;
+  let at = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (MARK.test(lines[i])) { at = i; break; }
+  if (at < 0) return null;
+  const [, ind] = lines[at].match(MARK);
+  const col = ind.length + 2;                    // 옵션 텍스트가 시작하는 열
+  const indent = l => l.search(/\S/);
+  const stop = l => !l.trim() || /Enter to|Esc to|Tab to|^\s*[─━-]{3,}/.test(l);
+  const isStart = l => !stop(l) && (MARK.test(l) || Math.abs(indent(l) - col) <= 1);
+  const isCont = l => !stop(l) && !MARK.test(l) && indent(l) > col + 1; // 줄바꿈된 옵션의 연속 줄
+  let s = at;
+  while (s > 0 && (isStart(lines[s - 1]) || isCont(lines[s - 1]))) s--;
+  while (s < at && !isStart(lines[s])) s++;
+  // Claude 입력창(── 바로 아래의 ❯ 줄)은 메뉴가 아님
+  if (s > 0 && /^\s*[─━]{8,}\s*$/.test(lines[s - 1])) return null;
+  const opts = []; let cur = -1;
+  for (let i = s; i < lines.length; i++) {
+    const l = lines[i];
+    if (isStart(l)) { if (i === at) cur = opts.length; opts.push(l.replace(MARK, '$2').trim()); }
+    else if (isCont(l) && opts.length) opts[opts.length - 1] += ' ' + l.trim();
+    else if (i > at) break;
+  }
+  if (opts.length < 2 || opts.length > 9) return null;
+  return { opts, cur };
+}
+
+async function chooseOption(id, idx) {
+  const m = parseMenu(id); if (!m) return;
+  const delta = idx - m.cur;
+  const key = delta > 0 ? '\x1b[B' : '\x1b[A';
+  for (let i = 0; i < Math.abs(delta); i++) { window.hub.write(id, key); await new Promise(r => setTimeout(r, 70)); }
+  await new Promise(r => setTimeout(r, 90));
+  window.hub.write(id, '\r');
+  inbox.delete(id); renderInbox();
+}
+
+function renderQuick(card, id) {
+  const box = card.querySelector('.c-opts'); if (!box) return;
+  if (!views.get(id)?.term) { box.innerHTML = ''; return; }   // 룸 카드는 텍스트 답장만
+  const m = parseMenu(id);
+  const sig = m ? m.opts.join('|') + '#' + m.cur : '';
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.innerHTML = '';
+  if (!m) { box.innerHTML = '<button class="q yes" data-k="enter" title="Enter">↵ Enter</button>'; }
+  else m.opts.forEach((o, i) => {
+    const neg = /^(\d+\.\s*)?(no|아니|exit|cancel|deny|reject)/i.test(o) || /\bno\b.*\(esc\)/i.test(o);
+    const btn = el('button', 'q opt' + (neg ? ' no' : i === 0 || /^(\d+\.\s*)?yes/i.test(o) ? ' yes' : '') + (i === m.cur ? ' cur' : ''));
+    btn.textContent = o.length > 46 ? o.slice(0, 44) + '…' : o;
+    btn.title = o + (i === m.cur ? t(' (current)') : '');
+    btn.onclick = () => chooseOption(id, i);
+    box.appendChild(btn);
+  });
+  box.querySelector('[data-k="enter"]')?.addEventListener('click', () => { window.hub.write(id, '\r'); inbox.delete(id); renderInbox(); });
+}
+
+const previewTimers = new Map();
+function schedulePreview(id) {
+  if (previewTimers.has(id)) return;
+  previewTimers.set(id, setTimeout(() => {
+    previewTimers.delete(id);
+    const pre = document.querySelector(`.card[data-id="${id}"] pre`);
+    if (pre) { pre.textContent = tailLines(id); pre.scrollTop = pre.scrollHeight; renderQuick(pre.closest('.card'), id); }
+  }, 250));
+}
+
+function renderInbox() {
+  const cards = $('#cards');
+  const items = [...inbox.entries()].sort((a, b) => (a[1].kind === b[1].kind ? a[1].ts - b[1].ts : a[1].kind === 'waiting' ? -1 : 1));
+  $('#inbox-count').textContent = items.length;
+  $('#inbox-count').dataset.hot = items.some(([, x]) => x.kind === 'waiting') ? '1' : '';
+  $('#inbox-empty').hidden = items.length > 0;
+
+  // 입력 중인 카드의 텍스트를 날리지 않도록 기존 카드는 재사용
+  const keep = new Set(items.map(([id]) => id));
+  cards.querySelectorAll('.card').forEach(c => { if (!keep.has(c.dataset.id)) c.remove(); });
+
+  items.forEach(([id, item], idx) => {
+    const s = sessions.find(x => x.id === id); if (!s) return;
+    let card = cards.querySelector(`.card[data-id="${id}"]`);
+    if (!card || card.dataset.kind !== item.kind) {
+      card?.remove();
+      card = buildCard(s, item);
+    }
+    card.querySelector('.c-detail').textContent = detailText(item.detail) || t(item.kind === 'waiting' ? 'Needs your input' : 'Finished');
+    card.querySelector('.c-time').textContent = ago(item.ts);
+    if (cards.children[idx] !== card) cards.insertBefore(card, cards.children[idx] || null);
+    const tv = views.get(id)?.term;
+    if (tv) tv.write('', () => schedulePreview(id)); else schedulePreview(id);
+  });
+}
+
+function buildCard(s, item) {
+  const card = el('div', `card ${item.kind}`);
+  card.style.setProperty('--t-accent', themeOf(s).accent);
+  card.dataset.id = s.id;
+  card.dataset.kind = item.kind;
+  const quick = item.kind === 'waiting'
+    ? `<div class="c-opts"></div><button class="q no" data-key="\x1b" title="${t('Cancel (Esc)')}">Esc</button>`
+    : `<button class="q" data-dismiss>${t('Got it')}</button>`;
+  card.innerHTML = `
+    <div class="c-head">
+      <span class="dot"></span>
+      <span class="c-name">${esc(s.name)}</span>
+      <span class="c-agent">${esc(AGENT_LABEL[s.agent] || '')}${s.kind === 'ssh' ? ' @ ' + esc(metaLabel(s).split(' · ')[1] || s.host) : ''}</span>
+      <span class="spacer"></span><span class="c-time"></span>
+    </div>
+    <div class="c-detail"></div>
+    <pre class="c-preview"></pre>
+    <div class="c-quick">${quick}<span class="spacer"></span><button class="q ghost" data-open title="${t('Open this session')}">${t('Open →')}</button></div>
+    <div class="c-reply">
+      <textarea rows="1" placeholder="${t(item.kind === 'waiting' ? 'Reply…' : 'Next instruction…')}  ${t('(↵ send, ⇧↵ newline)')}"></textarea>
+    </div>`;
+  card.querySelectorAll('[data-key]').forEach(b => b.onclick = () => {
+    window.hub.write(s.id, b.dataset.key);
+    inbox.delete(s.id); renderInbox();
+  });
+  card.querySelector('[data-dismiss]')?.addEventListener('click', () => { inbox.delete(s.id); renderInbox(); });
+  card.querySelector('[data-open]').onclick = () => openSession(s.id);
+  card.querySelector('.c-preview').onclick = () => openSession(s.id);
+  const ta = card.querySelector('textarea');
+  autoGrow(ta);
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      const text = ta.value.trim(); if (!text) return;
+      if (s.kind === 'room') roomPost(s, text); else window.hub.write(s.id, text, true);
+      ta.value = '';
+      inbox.delete(s.id); renderInbox();
+    }
+  });
+  return card;
+}
+
+function openSession(id) {
+  if (layout === 'grid' && sessions.length > 4) layout = 'focus';
+  setFocus(id, { reveal: true });
+  applyLayout();
+  views.get(id)?.term?.focus();
+}
+
+function ago(ts) {
+  const s = Math.round((Date.now() - ts) / 1000);
+  return s < 60 ? t('{n}s ago', { n: s }) : t('{n}m ago', { n: Math.round(s / 60) });
+}
+setInterval(() => document.querySelectorAll('.card').forEach(c => {
+  const it = inbox.get(c.dataset.id); if (it) c.querySelector('.c-time').textContent = ago(it.ts);
+}), 15000);
+
+function autoGrow(ta) {
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; });
+}
+
+// ---------- 브로드캐스트 ----------
+autoGrow($('#bc-input'));
+function broadcast() {
+  const text = $('#bc-input').value.trim(); if (!text) return;
+  const ids = [...document.querySelectorAll('#bc-targets input:checked')].map(i => i.value);
+  if (!ids.length) return;
+  ids.forEach(id => window.hub.write(id, text, true));
+  $('#bc-input').value = ''; $('#bc-input').style.height = 'auto';
+}
+$('#bc-send').onclick = broadcast;
+$('#bc-input').addEventListener('keydown', e => { if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); broadcast(); } });
+
+// ---------- 단축키 ----------
+window.addEventListener('keydown', e => {
+  if (!e.metaKey) return;
+  if (/^[1-9]$/.test(e.key)) {
+    const s = sessions[Number(e.key) - 1];
+    if (s) { e.preventDefault(); openSession(s.id); }
+  } else if (e.key === ']') {
+    e.preventDefault();
+    const first = $('#cards .card textarea'); first?.focus();
+    first?.closest('.card')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  } else if (e.key === 'n' || e.key === 't') { e.preventDefault(); openDialog(); }
+}, true);
+
+// ---------- 새 세션 다이얼로그 ----------
+const dlg = $('#dlg'), form = $('#dlg-form');
+let kind = 'local';
+function syncDialog() {
+  form.querySelectorAll('#kind-seg button').forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
+  const agent = form.agent.value, preset = form.preset.value;
+  form.querySelectorAll('.only').forEach(n => {
+    const c = n.classList;
+    let show = true;
+    if (c.contains('term')) show = kind !== 'web';
+    if (c.contains('ssh')) show = kind === 'ssh';
+    if (c.contains('web')) show = kind === 'web';
+    if (c.contains('custom')) show = kind !== 'web' && agent === 'custom';
+    if (c.contains('ollama')) show = kind !== 'web' && agent === 'ollama';
+    if (c.contains('url')) show = kind === 'web' && preset === 'custom';
+    n.hidden = !show;
+  });
+}
+form.querySelectorAll('#kind-seg button').forEach(b => b.onclick = () => { kind = b.dataset.kind; syncDialog(); });
+form.agent.onchange = () => { syncDialog(); if (form.agent.value === 'ollama') fillOllamaModels(); };
+form.preset.onchange = syncDialog;
+form.host.addEventListener('change', () => { if (form.agent.value === 'ollama') fillOllamaModels(); });
+async function fillOllamaModels() {
+  const where = kind === 'ssh' ? form.host.value.trim() : 'local';
+  const sel = form.model, note = $('#ollama-note');
+  sel.innerHTML = `<option>${esc(t('Loading models…'))}</option>`; note.textContent = '';
+  const r = await window.hub.ollamaModels(where);
+  if (r.ok) {
+    sel.innerHTML = r.models.map(m => `<option value="${esc(m.name)}">${esc(m.name)}${m.cloud ? ' ☁' : ''}</option>`).join('') || `<option value="">${esc(t('No models installed'))}</option>`;
+  } else {
+    sel.innerHTML = `<option value="">—</option>`;
+    note.innerHTML = r.error === 'not-running' ? `${esc(t('Ollama is not running there.'))} <button type="button" class="sm" id="ollama-start">${esc(t('Start Ollama'))}</button>` : esc(r.error);
+    $('#ollama-start')?.addEventListener('click', async () => { note.textContent = t('Starting…'); const s = await window.hub.ollamaStart(where); s.ok ? fillOllamaModels() : (note.textContent = s.error); });
+  }
+}
+function openDialog() { form.reset(); kind = 'local'; syncDialog(); dlg.showModal(); form.name.focus(); }
+$('#add-btn').onclick = openDialog; $('#empty-add').onclick = openDialog;
+
+dlg.addEventListener('close', () => {
+  if (dlg.returnValue !== 'ok') return;
+  const f = form;
+  const s = { id: uid(), kind };
+  if (kind === 'web') {
+    s.url = f.preset.value === 'custom' ? f.url.value.trim() : f.preset.value;
+    if (!/^https?:\/\//.test(s.url)) return alert(t('That URL does not look right'));
+    s.name = f.name.value.trim() || f.preset.selectedOptions[0].textContent;
+  } else {
+    s.agent = f.agent.value;
+    s.command = f.command.value.trim();
+    if (s.agent === 'ollama') { s.model = f.model.value; if (!s.model) return alert(t('Pick a model')); }
+    s.cwd = f.cwd.value.trim();
+    if (kind === 'ssh') {
+      s.host = f.host.value.trim();
+      if (!s.host) return alert(t('Enter a host'));
+      s.tmux = f.tmux.checked;
+    }
+    s.name = f.name.value.trim() || `${s.agent === 'ollama' ? s.model : AGENT_LABEL[s.agent]}${kind === 'ssh' ? '@' + s.host : ''}`;
+    if (f.theme.value) s.theme = f.theme.value;
+  }
+  addSession(s);
+});
+
+function addSession(s) {
+  sessions.push(s);
+  persist();
+  createTile(s, { autostart: true });
+  focusedId = s.id;
+  applyLayout(); render();
+}
+
+// ---------- 서버 탐색 ----------
+const disc = $('#disc');
+function openDiscovery(preHost) {
+  const servers = [...new Set(hosts.map(h => h.hostname))];
+  $('#disc-servers').innerHTML = servers.map(hn => {
+    const accts = hosts.filter(h => h.hostname === hn).map(h => h.alias);
+    return `<button type="button" data-hn="${esc(hn)}"><b>${esc(shortHost(hn))}</b> <span>${esc(hn)}</span><small>${esc(accts.join(', '))}</small></button>`;
+  }).join('') || `<div class="muted">${t('No hosts in ~/.ssh/config')}</div>`;
+  $('#disc-servers').querySelectorAll('button').forEach(b => b.onclick = () => probe(b.dataset.hn));
+  $('#disc-results').innerHTML = `<div class="muted">${t('Pick a server to scan every account on it for tmux sessions and running agents.')}</div>`;
+  disc.showModal();
+  if (preHost) probe(preHost);
+}
+$('#disc-btn').onclick = () => openDiscovery();
+$('#disc-close').onclick = () => disc.close();
+
+async function probe(hn) {
+  $('#disc-servers').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.hn === hn));
+  const box = $('#disc-results');
+  box.innerHTML = `<div class="muted">${esc(t('Scanning {h}… (key auth only; accounts that need a password are skipped)', { h: hn }))}</div>`;
+  const results = await window.hub.probe(hn);
+  box.innerHTML = '';
+  for (const r of results) {
+    const sec = el('section', 'acct');
+    const tools = r.ok ? ['claude', 'codex', 'agy', 'ollama'].map(a => `<span class="tool ${r.has?.[a] ? 'on' : ''}">${a}</span>`).join('') + `<span class="tool ${r.hasTmux ? 'on' : ''}">tmux</span>` : '';
+    sec.innerHTML = `<div class="acct-head"><b>${esc(r.alias)}</b><span class="muted">${esc(r.user || '')}@${esc(hn)}</span>${tools}<span class="spacer"></span>
+      ${r.ok ? `<span class="new-btns">${t('New:')} ${['claude', 'codex', 'agy', 'shell'].filter(a => a === 'shell' || r.has?.[a]).map(a => `<button type="button" data-new="${a}">${AGENT_LABEL[a]}</button>`).join('')}</span>` : ''}</div>`;
+    if (!r.ok) sec.appendChild(el('div', 'err', esc(t('Connection failed: {e}', { e: r.error }))));
+    const rows = el('div', 'rows');
+    for (const t of r.tmux) {
+      const open = sessions.some(s => s.kind === 'ssh' && s.host === r.alias && (s.attach === t.name || 'hub-' + slugify(s) === t.name));
+      const row = el('div', 'row');
+      row.innerHTML = `<span class="kind tmux">tmux</span><b>${esc(t.name)}</b><span class="muted">${esc(t.cmd)} · ${esc(t.cwd)}${t.attached ? esc(tr(' · {n} attached', { n: t.attached })) : ''}</span><span class="spacer"></span>
+        ${open ? `<span class="muted">${tr('Open')}</span>` : `<button type="button" class="primary sm">${tr('Attach')}</button>`}`;
+      row.querySelector('button')?.addEventListener('click', () => {
+        const agent = /claude/.test(t.cmd) ? 'claude' : /codex/.test(t.cmd) ? 'codex' : /agy/.test(t.cmd) ? 'agy' : (/claude|codex|agy/.exec(t.name)?.[0] || 'shell');
+        addSession({ id: uid(), kind: 'ssh', host: r.alias, attach: t.name, agent, name: `${t.name} · ${shortHost(hn)}` });
+        disc.close();
+      });
+      rows.appendChild(row);
+    }
+    for (const p of r.procs) {
+      if (p.inTmux) continue; // tmux 안의 프로세스는 위 tmux 세션으로 붙으면 됨
+      const agent = /(^|\/)codex/.test(p.args) ? 'codex' : /(^|\/)agy/.test(p.args) ? 'agy' : 'claude';
+      const folder = p.cwd.split('/').filter(Boolean).pop() || '~';
+      const row = el('div', 'row');
+      row.innerHTML = `<span class="kind bare">${esc(p.tty)}</span><b>${esc(folder)}</b><span class="muted" title="${esc(p.cwd)}">${esc(p.args.slice(0, 40))} · ${esc(t('{t} running', { t: p.etime }))}</span><span class="spacer"></span>
+        <span class="muted small" title="${t('Owned by another terminal outside tmux, so its screen can’t be taken over')}">${t('Can’t attach')}</span>
+        <button type="button" class="sm">${esc(t('New {a} here', { a: AGENT_LABEL[agent] }))}</button>`;
+      row.querySelector('button').onclick = () => {
+        addSession({ id: uid(), kind: 'ssh', host: r.alias, agent, cwd: p.cwd, tmux: !!r.hasTmux, name: `${folder} · ${shortHost(hn)}` });
+        disc.close();
+      };
+      rows.appendChild(row);
+    }
+    if (r.ollamaModels?.length) {
+      const row = el('div', 'row ollama-row');
+      row.innerHTML = `<span class="kind tmux">ollama</span><span class="muted">${esc(t('Models'))}:</span>` + r.ollamaModels.map(m => `<button type="button" class="sm" data-om="${esc(m)}">${esc(m)}</button>`).join('');
+      row.querySelectorAll('[data-om]').forEach(b => b.onclick = () => {
+        addSession({ id: uid(), kind: 'ssh', host: r.alias, agent: 'ollama', model: b.dataset.om, tmux: !!r.hasTmux, name: `${b.dataset.om} · ${shortHost(hn)}` });
+        disc.close();
+      });
+      rows.appendChild(row);
+    }
+    if (r.ok && !rows.children.length) rows.appendChild(el('div', 'muted', t('No tmux sessions or agents running')));
+    sec.appendChild(rows);
+    sec.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
+      const agent = b.dataset.new;
+      addSession({ id: uid(), kind: 'ssh', host: r.alias, agent, tmux: !!r.hasTmux, name: `${AGENT_LABEL[agent]} · ${r.alias}` });
+      disc.close();
+    });
+    box.appendChild(sec);
+  }
+}
+const slugify = s => (s.name || s.id).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || s.id;
+
+
+// ---------- 언어 ----------
+function setLang(lang) {
+  LANG = lang;
+  try { localStorage.setItem('lang', lang); } catch {}
+  window.hub.setLang(lang);
+  applyStaticI18n();
+  document.querySelectorAll('.lang-switch button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
+  $('#f-theme').innerHTML = `<option value="">${esc(t('Agent default'))}</option>` + Object.entries(THEMES).map(([k, th]) => `<option value="${k}">${esc(th.label)}</option>`).join('');
+  for (const s of sessions) { const v = views.get(s.id); if (v?.overlay) v.overlay.querySelector('.ov-sub').textContent = startHint(s); }
+  $('#cards').innerHTML = '';   // 카드는 다시 그림
+  render();
+  if (typeof renderUsage === 'function') renderUsage();
+}
+document.querySelectorAll('.lang-switch button').forEach(b => b.onclick = () => setLang(b.dataset.lang));
