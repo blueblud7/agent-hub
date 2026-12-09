@@ -21,20 +21,9 @@
 
 Claude Code, Codex, agy, Ollama를 **한 창에서** 돌리고, 그중 **나를 기다리는 것만 골라서** 알려 주는 앱입니다.
 
-![Agent Hub](screenshot.png)
+<p align="center"><img src="img/overview.png" alt="전체 화면: 왼쪽 사이드바 · 가운데 타일 · 오른쪽 인박스"><br><sub>전체 화면: 왼쪽 사이드바 · 가운데 타일 · 오른쪽 인박스</sub></p>
 
 화면은 세 부분으로 나뉩니다.
-
-```
-┌─ 사이드바 ─────┬─ 타일(작업 화면) ─────────────────┬─ 인박스 ─────────┐
-│ 세션 목록       │  ┌ Claude ┐ ┌ 협업 룸 ┐            │ 🟡 api-server    │
-│ (서버별로 묶임) │  │ 터미널 │ │ 대화    │            │  1. Yes          │
-│ ＋ New session  │  └────────┘ └─────────┘            │  2. …            │
-│ 🔭 Discover     │  ┌ Ollama ┐                        │  3. No           │
-│ 🤝 New room     │  └────────┘                        │ ✅ 리뷰 끝       │
-│ USAGE LEFT      │  [ Broadcast: 여러 세션에 동시 전송 ] │  답장 입력칸     │
-└────────────────┴───────────────────────────────────┴──────────────────┘
-```
 
 - **왼쪽 사이드바**: 세션 목록과 추가 버튼, 남은 한도
 - **가운데 타일**: 각 에이전트의 실제 화면 (터미널 / 웹 / 협업 룸)
@@ -101,12 +90,18 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 1. 왼쪽 **＋ New session** (⌘N)
 2. **💻 Local** → 에이전트 **Claude Code** → 작업 폴더에 연습용 폴더 입력 (예: `~/tmp/practice`, 미리 만들어 두기)
 3. **Add**
+
+<p align="center"><img src="img/new-session.png" width="520" alt="새 세션 창 (Local)"><br><sub>새 세션 창 (Local)</sub></p>
 4. 처음 보는 폴더면 Claude가 "이 폴더를 신뢰하냐"고 물어요 → 오른쪽에 **카드**가 뜹니다
-   - 카드 버튼: `No, exit` / `Yes, I trust this folder`
-   - ⚠️ 기본 선택이 **No, exit**이라서 Enter만 누르면 종료돼요. 카드에서 **Yes** 버튼을 누르세요.
+    - 카드 버튼: `No, exit` / `Yes, I trust this folder`
+    - ⚠️ 기본 선택이 **No, exit**이라서 Enter만 누르면 종료돼요. 카드에서 **Yes** 버튼을 누르세요.
+
+<p align="center"><img src="img/card-trust.png" width="300" alt="폴더 신뢰 카드: 화면의 선택지가 그대로 버튼이 됨"><br><sub>폴더 신뢰 카드: 화면의 선택지가 그대로 버튼이 됨</sub></p>
 5. 아래 **Broadcast 칸**에 `hello.py 만들어서 hello 출력하게 해줘` 입력 → ⌘↵
 6. Claude가 파일을 만들려고 하면 **카드**가 뜹니다: `Write · hello.py — permission request`
-   - 버튼: `1. Yes` / `2. Yes, and don't ask again…` / `3. No`
+    - 버튼: `1. Yes` / `2. Yes, and don't ask again…` / `3. No`
+
+<p align="center"><img src="img/card-permission.png" width="300" alt="권한 요청 카드: 무엇을 하려는지(Write · hello.py)와 선택지"><br><sub>권한 요청 카드: 무엇을 하려는지(Write · hello.py)와 선택지</sub></p>
 7. **1. Yes** 클릭 → 파일이 만들어지고 → **"Response finished" 카드**가 뜸
 8. 카드의 **Got it**으로 치우거나, 아래 칸에 다음 지시를 바로 써도 됩니다.
 
@@ -122,31 +117,30 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 1. 왼쪽 **🔭 Discover servers**
 2. 위쪽 서버 버튼(예: **.5**) 클릭 → 그 서버의 **모든 계정**을 동시에 확인합니다.
 
+<p align="center"><img src="img/discover.png" width="640" alt="서버 탐색: 서버 버튼 → 계정별 도구 · tmux 세션 · 실행 중인 에이전트 · Ollama 모델"><br><sub>서버 탐색: 서버 버튼 → 계정별 도구 · tmux 세션 · 실행 중인 에이전트 · Ollama 모델</sub></p>
+
 ### 새 서버를 추가하려면
 1. **🔭 Discover servers** → 오른쪽 위 **＋ Add server**
 2. 입력:
-   | 칸 | 예 | 설명 |
-   |---|---|---|
-   | Name | `gpu-box` | 앞으로 부를 이름 (터미널에서 `ssh gpu-box`로도 됨) |
-   | Host / IP | `192.168.1.50` | 서버 주소 |
-   | User | `dev` | 로그인 계정 |
-   | Port | (비우면 22) | |
-   | Key file | (비우면 기본 키) | 특정 키를 쓸 때만 |
+    - **Name**: `gpu-box` — 앞으로 부를 이름 (터미널에서 `ssh gpu-box`로도 됨)
+    - **Host / IP**: `192.168.1.50` — 서버 주소
+    - **User**: `dev` — 로그인 계정
+    - **Port**: 비우면 22
+    - **Key file**: 비우면 기본 키 (특정 키를 쓸 때만)
 3. 아래 **미리보기**에 `~/.ssh/config`에 들어갈 내용이 보입니다 → **Add to ~/.ssh/config**
-   - 원본은 `~/.ssh/config.agenthub-bak`으로 백업돼요.
+    - 원본은 `~/.ssh/config.agenthub-bak`으로 백업돼요.
+
+<p align="center"><img src="img/add-server.png" width="640" alt="＋ Add server: 입력하면 아래에 추가될 내용이 미리 보임"><br><sub>＋ Add server: 입력하면 아래에 추가될 내용이 미리 보임</sub></p>
 4. 자동으로 **키 로그인 확인**을 합니다.
-   - ✅ 되면 → 바로 그 서버를 둘러봐요.
-   - 🔑 "Key login is not set up" → **Set up key login** 클릭 → 앱 안에 터미널이 열리고 `ssh-copy-id`가 실행돼요. **서버 비밀번호를 거기서 한 번만** 입력하면 끝. (키가 아예 없으면 먼저 키를 만들자고 물어봐요 — Enter로 기본값 진행)
-   - 끝나면 다시 Discover → 서버 클릭.
+    - ✅ 되면 → 바로 그 서버를 둘러봐요.
+    - 🔑 "Key login is not set up" → **Set up key login** 클릭 → 앱 안에 터미널이 열리고 `ssh-copy-id`가 실행돼요. **서버 비밀번호를 거기서 한 번만** 입력하면 끝. (키가 아예 없으면 먼저 키를 만들자고 물어봐요 — Enter로 기본값 진행)
+    - 끝나면 다시 Discover → 서버 클릭.
+
+<p align="center"><img src="img/add-server-key.png" width="640" alt="키 로그인이 아직 없는 서버: Set up key login 으로 한 번만 설정"><br><sub>키 로그인이 아직 없는 서버: Set up key login 으로 한 번만 설정</sub></p>
 
 ### 둘러보기 화면 읽는 법
 
-```
-dev       dev@10.0.0.5  [claude][codex][agy][ollama][tmux]   New: Claude Code Codex agy Shell
-  tmux  blog            sh · /home/dev/webapp                         [Attach]
-  tmux  hub-notes-5 · 1 attached                                                  Open
-  pts/1 webapp  claude --resume · 4-00:29:08 running   Can't attach  [Resume here ▾] [New Claude Code here]
-```
+위 화면의 각 표시는 이런 뜻이에요.
 
 | 표시 | 뜻 | 할 수 있는 것 |
 |---|---|---|
@@ -172,13 +166,19 @@ dev       dev@10.0.0.5  [claude][codex][agy][ollama][tmux]   New: Claude Code Co
 | tmux에 살아 있는 세션에 들어가기 | **Attach** | 그 화면 그대로 |
 | 다른 터미널에서 하던 **대화를 이어서** 여기서 하고 싶음 | **Resume here ▾** | 같은 대화를 tmux에서 이어서 |
 
+서버에 새 세션을 직접 열 때는 **＋ New session → 🌐 SSH**에서 서버를 고르고, **Keep alive in tmux**를 켜 두세요.
+
+<p align="center"><img src="img/new-session-ssh.png" width="520" alt="새 세션 창 (SSH): 서버 · tmux 유지 · 작업 폴더"><br><sub>새 세션 창 (SSH): 서버 · tmux 유지 · 작업 폴더</sub></p>
+
 ### Resume here 따라 하기
 1. `pts/N … Can't attach` 줄에서 **Resume here ▾**
 2. 그 폴더의 **최근 대화 목록이 제목으로** 나와요 (예: `↻ 결제 리팩터링 · 2h ago · most recent`)
 3. **"Stop the original process first"** 체크(기본 켜짐) 확인
-   - 원래 claude를 끄고 여는 옵션입니다. 두 곳에서 같은 대화에 동시에 쓰면 꼬일 수 있어서 켜 두는 게 안전해요.
-   - 원래 터미널을 누가 보고 있었다면 그 터미널은 닫힙니다.
+    - 원래 claude를 끄고 여는 옵션입니다. 두 곳에서 같은 대화에 동시에 쓰면 꼬일 수 있어서 켜 두는 게 안전해요.
+    - 원래 터미널을 누가 보고 있었다면 그 터미널은 닫힙니다.
 4. 이어 열 대화 클릭 → 새 타일이 열리고 **이전 대화가 그대로** 이어집니다 (제목 옆에 ↻ 표시)
+
+<p align="center"><img src="img/discover-resume.png" width="640" alt="Resume here: 그 폴더의 최근 대화를 제목으로 보여 줌"><br><sub>Resume here: 그 폴더의 최근 대화를 제목으로 보여 줌</sub></p>
 
 > 💡 한 폴더에서 claude를 여러 개 돌렸다면(예: `analysis` 5개) 어느 프로세스가 어느 대화인지 앱이 정확히 구분하지 못해요. **제목을 보고** 고르세요.
 
@@ -192,7 +192,9 @@ dev       dev@10.0.0.5  [claude][codex][agy][ollama][tmux]   New: Claude Code Co
 ### Broadcast (같은 지시를 여러 곳에)
 1. 아래 **Send to**에서 보낼 세션들을 체크
 2. 지시 입력 → **⌘↵** 또는 **Broadcast**
-   - 예: 서버 3대에서 돌고 있는 Claude에게 동시에 `git pull 하고 테스트 돌려줘`
+    - 예: 서버 3대에서 돌고 있는 Claude에게 동시에 `git pull 하고 테스트 돌려줘`
+
+<p align="center"><img src="img/broadcast.png" width="640" alt="Broadcast: 체크한 세션 모두에 같은 지시"><br><sub>Broadcast: 체크한 세션 모두에 같은 지시</sub></p>
 
 ### Auto-follow (알아서 화면 전환)
 왼쪽 **⚡ Auto-follow**를 켜면, 어떤 세션이 입력을 기다릴 때 **그 세션으로 화면이 자동으로** 넘어갑니다. 내가 타이핑하는 중(4초 이내)에는 넘어가지 않아요.
@@ -207,6 +209,7 @@ dev       dev@10.0.0.5  [claude][codex][agy][ollama][tmux]   New: Claude Code Co
 ## 실습 5. 에이전트끼리 협업시키기 (협업 룸)
 
 왼쪽 **🤝 New room**. 공통 입력:
+
 - **Participants**: 참가자마다 [종류(Claude/Codex/agy/Ollama)] [어디서(이 Mac / 서버 계정)] [모델] [이름]
 - 메시지마다 비용이 표시되고, **■ Stop**으로 언제든 멈출 수 있어요. 끝나면 인박스에 카드가 뜹니다.
 
@@ -219,7 +222,11 @@ dev       dev@10.0.0.5  [claude][codex][agy][ollama][tmux]   New: Claude Code Co
 4. 참가자: **Codex**, **agy** (+ 원하면 Claude). 최종 정리할 사람에 **★**
 5. Rounds: **2** → **Create & start**
 
+<p align="center"><img src="img/room-dialog-roundtable.png" width="560" alt="Roundtable 만들기: 참가자와 ★(최종 정리)"><br><sub>Roundtable 만들기: 참가자와 ★(최종 정리)</sub></p>
+
 흐름: ① 각자 답 → ② 서로의 답을 읽고 "이건 맞고 이건 틀렸다"며 고침 → ③ ★가 최종 정리
+
+<p align="center"><img src="img/room-roundtable.png" width="520" alt="Roundtable 결과: 참가자별 답과 비용, 최종 정리"><br><sub>Roundtable 결과: 참가자별 답과 비용, 최종 정리</sub></p>
 
 > 이 앱 자체도 이렇게 Codex+agy에게 리뷰받아서 보안 버그 9개를 찾고 고쳤어요.
 
@@ -234,7 +241,11 @@ dev       dev@10.0.0.5  [claude][codex][agy][ollama][tmux]   New: Claude Code Co
 6. 참가자 역할: **planner**(계획, 선택) / **builder**(구현, 이 Mac의 Claude·Codex·agy만) / **reviewer**(검토, 아무나)
 7. Rounds: 반복 최대 횟수 (예: 3)
 
+<p align="center"><img src="img/room-dialog-build.png" width="560" alt="Build loop 만들기: Verify command 와 Allow edits, 역할(builder/reviewer)"><br><sub>Build loop 만들기: Verify command 와 Allow edits, 역할(builder/reviewer)</sub></p>
+
 흐름: 계획 → 빌더가 코드 작성 → **앱이 테스트 실행 (✅/❌ 표시)** → 리뷰어가 `APPROVED` 또는 `CHANGES REQUESTED` → 고칠 게 있으면 반복
+
+<p align="center"><img src="img/room-build.png" width="560" alt="Build loop 결과: 바뀐 파일 → 앱이 돌린 테스트 ✅ → 리뷰어 APPROVED"><br><sub>Build loop 결과: 바뀐 파일 → 앱이 돌린 테스트 ✅ → 리뷰어 APPROVED</sub></p>
 
 > 🔒 파일을 고칠 수 있는 건 빌더뿐이고, 빌더도 테스트 명령(pytest, npm test 등) 외의 셸 명령은 못 써요. 리뷰어가 한 명이라도 실패하면 승인되지 않습니다.
 
@@ -258,15 +269,8 @@ dev       dev@10.0.0.5  [claude][codex][agy][ollama][tmux]   New: Claude Code Co
 
 왼쪽 아래 **USAGE LEFT**.
 
-```
-Claude Code
-  week (all models)  ███████░  10%   ← 남은 비율
-  week (Fable)       ████████   0%
-Codex
-  5h limit           █░░░░░░░  79%
-agy
-  Gemini · Weekly    ██░░░░░░  75%
-```
+<p align="center"><img src="img/usage.png" width="260" alt="남은 한도: 숫자는 남은 비율, 빨강은 거의 다 씀"><br><sub>남은 한도: 숫자는 남은 비율, 빨강은 거의 다 씀</sub></p>
+
 
 - 숫자는 **남은** 비율. 🔴 빨강(10% 이하) / 🟡 노랑 / 🟢 초록
 - 마우스를 올리면 **초기화 시각**이 나와요.
