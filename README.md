@@ -5,7 +5,7 @@
 One window for all your coding agents — **Claude Code, Codex, agy (Antigravity), Ollama** — running locally, on SSH servers, or as web sessions (claude.ai, Claude Code cloud, Codex cloud, Gemini).
 Instead of hopping between terminals, sessions that need you show up as **cards in an inbox** you can answer in place, and agents can **work together in rooms**.
 
-[한국어](README.ko.md)
+[한국어](README.ko.md) · **[Tutorial (한국어)](docs/TUTORIAL.ko.md)**
 
 ![Agent Hub: a roundtable room, a Claude Code permission prompt answered from the inbox, an Ollama session and the usage panel](docs/screenshot.png)
 
@@ -58,6 +58,27 @@ npm start
 - The build-loop builder must be a local Claude Code, Codex or agy (it edits the workspace)
 - Ollama on CPU-only servers is slow and loads the machine
 - Stopping a room stops the local process; a headless agent on a remote server may finish its current turn before it notices the dropped connection
+
+## Server discovery
+
+**Where the list comes from.** Servers are read from `~/.ssh/config` (`Host`, `HostName`, `User`, `Port`). Aliases that point at the same `HostName` are grouped, so one button scans every account you have on that machine. **＋ Add server** writes a new `Host` block for you (with a live preview and a `config.agenthub-bak` backup), tests key login, and if the key isn't installed yet opens a terminal running `ssh-copy-id` where you type the password once.
+
+**What a scan does.** For each account it runs one read-only `ssh -o BatchMode=yes <alias> sh -s` with a small script on stdin that reports: installed tools (`claude`, `codex`, `agy`, `ollama`, `tmux`), your tmux sessions, your running agents with their folder and whether they're inside tmux, Ollama models, and the titles of recent Claude conversations in those folders (for **Resume here**). Nothing is installed or changed by a scan.
+
+**Who can see what.** Exactly what you could see by typing `ssh` yourself:
+- only servers and accounts you can already log in to **with a key** — password-only accounts are skipped;
+- only **your account's** processes, tmux sessions and conversations — other users on the same server are invisible;
+- someone else running Agent Hub sees their own `~/.ssh/config` and keys, nothing of yours. The app has no server list or account of its own.
+
+The only file Agent Hub leaves on a server is the hook token (`~/.agent-hub/hook-<port>`, mode 600), written when you open a session there.
+
+**tmux in one picture.** The agent runs inside tmux *on the server*; Agent Hub only attaches a view over ssh. Closing the app or losing Wi-Fi detaches the view, the agent keeps running, and ▶ Start reattaches later.
+
+```
+[server]  tmux ── claude (keeps running)
+            ▲ attach / detach
+[your Mac] Agent Hub ──ssh──┘
+```
 
 ## Security
 - The hook server listens on `127.0.0.1` only and rejects requests without a per-profile token.

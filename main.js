@@ -28,25 +28,35 @@ function saveSessions(list) {
 
 // ---------- ~/.ssh/config hosts ----------
 // [{ alias, hostname, user }] — like ssh, the first block for an alias wins
+const SshConfig = require('./lib/sshconfig');
+// AGENT_HUB_SSH_CONFIG points a test instance at another config file (passed to ssh with -F).
+const SSH_CONFIG = process.env.AGENT_HUB_SSH_CONFIG || path.join(os.homedir(), '.ssh', 'config');
+const SSH_F = process.env.AGENT_HUB_SSH_CONFIG ? ['-F', SSH_CONFIG] : [];
 function sshHosts() {
-  try {
-    const txt = fs.readFileSync(path.join(os.homedir(), '.ssh', 'config'), 'utf8');
-    const out = new Map();
-    let cur = [];
-    for (const raw of txt.split('\n')) {
-      const line = raw.trim();
-      const m = line.match(/^(\w+)\s+(.+)$/);
-      if (!m) continue;
-      const key = m[1].toLowerCase(), val = m[2].trim();
-      if (key === 'host' || key === 'match') {
-        cur = key === 'host' ? val.split(/\s+/).filter(h => !/[*?!]/.test(h)) : [];
-        cur = cur.filter(a => !out.has(a));
-        cur.forEach(a => out.set(a, { alias: a, hostname: a, user: os.userInfo().username }));
-      } else if (key === 'hostname') cur.forEach(a => (out.get(a).hostname = val));
-      else if (key === 'user') cur.forEach(a => (out.get(a).user = val));
-    }
-    return [...out.values()];
-  } catch { return []; }
+  try { return SshConfig.parse(fs.readFileSync(SSH_CONFIG, 'utf8'), os.userInfo().username); } catch { return []; }
+}
+
+// Add a server: back up the config, then append a Host block (the user saw it in the preview).
+function addSshHost(opts) {
+  const r = SshConfig.hostBlock(opts, sshHosts());
+  if (r.error) return { ok: false, error: r.error };
+  fs.mkdirSync(path.dirname(SSH_CONFIG), { recursive: true, mode: 0o700 });
+  if (fs.existsSync(SSH_CONFIG)) fs.copyFileSync(SSH_CONFIG, `${SSH_CONFIG}.agenthub-bak`);
+  fs.appendFileSync(SSH_CONFIG, r.block, { mode: 0o600 });
+  return { ok: true, alias: r.alias, hosts: sshHosts() };
+}
+
+// Can we log in with a key? New servers' host keys are accepted on first use (accept-new).
+function testSshHost(alias) {
+  return new Promise(res => {
+    if (!validHost(alias)) return res({ ok: false, reason: 'other', error: 'invalid host' });
+    require('child_process').execFile('ssh', [...SSH_F, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=accept-new', '--', alias, 'echo agent-hub-ok'],
+      { timeout: 15000 }, (err, out, errOut) => {
+        if (String(out).includes('agent-hub-ok')) return res({ ok: true });
+        const msg = String(errOut || err?.message || '').trim().split('\n').pop();
+        res({ ok: false, reason: SshConfig.classifyError(errOut || err?.message), error: msg.slice(0, 200) });
+      });
+  });
 }
 
 // ---------- Claude Code hooks (POST state changes to the hub) ----------
@@ -138,7 +148,7 @@ const sqPath = p => /^~(\/|$)/.test(p) ? `"$HOME"${p.length > 1 ? sq(p.slice(1))
 const validHost = h => /^[A-Za-z0-9_][A-Za-z0-9_.@:%\[\]-]*$/.test(String(h || ''));
 
 // Connection sharing: authenticate once, later sessions and scans to the same host connect instantly
-const CTL = ['-o', 'ControlMaster=auto', '-o', 'ControlPath=~/.ssh/agenthub-%C', '-o', 'ControlPersist=10m'];
+const CTL = [...SSH_F, '-o', 'ControlMaster=auto', '-o', 'ControlPath=~/.ssh/agenthub-%C', '-o', 'ControlPersist=10m'];
 // Non-interactive remote shells often miss ~/.local/bin etc. in PATH
 const RPATH = 'export PATH=$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/bin:/usr/local/bin:$PATH';
 
@@ -427,6 +437,9 @@ ipcMain.handle('remote:kill', (_e, { host, pid }) => new Promise(res => {
   if (!validHost(host) || !/^\d+$/.test(String(pid))) return res(false);
   require('child_process').execFile('ssh', ['-o', 'BatchMode=yes', ...CTL, '--', host, `kill ${pid}`], { timeout: 10000 }, err => res(!err));
 }));
+ipcMain.handle('ssh:add', (_e, opts) => { try { return addSshHost(opts); } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcMain.handle('ssh:test', (_e, alias) => testSshHost(alias));
+ipcMain.handle('ssh:hosts', () => sshHosts());
 ipcMain.handle('remote:probe', async (_e, hostname) => {
   const seen = new Set();
   const aliases = sshHosts().filter(h => h.hostname === hostname && !seen.has(h.user) && seen.add(h.user));
@@ -476,7 +489,7 @@ app.whenReady().then(() => {
   collab = createCollab({
     send: (ch, p) => win?.webContents.send(ch, p),
     notify: (id, title, body) => notify(id, title, body),
-    shell: SHELL, ctl: CTL, rpath: RPATH, dataDir: app.getPath('userData'),
+    shell: SHELL, ctl: CTL, sshF: SSH_F, rpath: RPATH, dataDir: app.getPath('userData'),
   });
   usage = createUsage({ shell: SHELL, ctl: CTL, rpath: RPATH });
   startHookServer();

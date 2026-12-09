@@ -2,7 +2,7 @@
 
 # Agent Hub (프로토타입)
 
-[English](README.md)
+[English](README.md) · **[튜토리얼](docs/TUTORIAL.ko.md)**
 
 ![Agent Hub](docs/screenshot.png)
 
@@ -78,6 +78,27 @@ npm start
 - `main.js` — pty/SSH 실행, 훅 서버, 상태 추적, 알림·Dock 배지
 - `renderer.js` — 타일, 인박스 카드, 브로드캐스트, 단축키
 - 스모크 테스트: `AGENT_HUB_SMOKE=/tmp/shot.png npx electron .`
+
+## 서버 탐색 (Discover servers)
+
+**목록은 어디서 오나.** `~/.ssh/config`의 `Host`·`HostName`·`User`·`Port`를 읽고, 같은 HostName끼리 묶어서 버튼 하나로 그 서버의 모든 계정을 훑습니다. **＋ 서버 추가**를 쓰면 Host 블록을 미리보기로 보여 준 뒤 추가하고(원본은 `config.agenthub-bak`로 백업), 키 로그인을 확인합니다. 키가 아직 없으면 `ssh-copy-id`를 실행하는 터미널을 열어 줘서 비밀번호를 한 번만 입력하면 됩니다.
+
+**탐색이 하는 일.** 계정마다 읽기 전용으로 `ssh -o BatchMode=yes <alias> sh -s` 한 번에 작은 스크립트를 보내서 확인합니다: 설치된 도구, 내 tmux 세션, 실행 중인 에이전트(폴더, tmux 안인지), Ollama 모델, 그 폴더들의 최근 Claude 대화 제목(Resume here용). 아무것도 설치하거나 바꾸지 않아요.
+
+**누가 무엇을 볼 수 있나.** 내가 직접 `ssh` 해서 볼 수 있는 것과 똑같습니다.
+- **키로 로그인되는** 서버·계정만. 비밀번호만 되는 계정은 건너뜀
+- 같은 서버라도 **내 계정의** 프로세스·tmux·대화만. 다른 사용자 것은 안 보임
+- 다른 사람이 이 앱을 쓰면 그 사람의 `~/.ssh/config`와 키 기준. 앱 자체에는 서버 목록이나 계정이 없음
+
+서버에 남기는 건 세션을 열 때 쓰는 훅 토큰 파일(`~/.agent-hub/hook-<포트>`, 권한 600) 하나뿐입니다.
+
+**tmux 한 장 요약.** 에이전트는 *서버의* tmux 안에서 돌고, Agent Hub는 ssh로 화면만 붙입니다. 앱을 끄거나 와이파이가 끊겨도 에이전트는 계속 돌고, ▶ Start로 다시 붙어요.
+
+```
+[서버]   tmux ── claude (계속 실행)
+           ▲ attach / detach
+[내 Mac] Agent Hub ──ssh──┘
+```
 
 ## 보안
 - 훅 서버는 `127.0.0.1`에서만 받고, 프로필마다 만든 토큰이 없으면 403으로 거부합니다.

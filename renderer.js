@@ -610,18 +610,66 @@ function addSession(s) {
 
 // ---------- server discovery ----------
 const disc = $('#disc');
-function openDiscovery(preHost) {
+function renderServerButtons() {
   const servers = [...new Set(hosts.map(h => h.hostname))];
   $('#disc-servers').innerHTML = servers.map(hn => {
     const accts = hosts.filter(h => h.hostname === hn).map(h => h.alias);
     return `<button type="button" data-hn="${esc(hn)}"><b>${esc(shortHost(hn))}</b> <span>${esc(hn)}</span><small>${esc(accts.join(', '))}</small></button>`;
   }).join('') || `<div class="muted">${t('No hosts in ~/.ssh/config')}</div>`;
   $('#disc-servers').querySelectorAll('button').forEach(b => b.onclick = () => probe(b.dataset.hn));
+}
+function openDiscovery(preHost) {
+  renderServerButtons();
+  $('#srv-form').hidden = true;
   $('#disc-results').innerHTML = `<div class="muted">${t('Pick a server to scan every account on it for tmux sessions and running agents.')}</div>`;
   disc.showModal();
   if (preHost) probe(preHost);
 }
 $('#disc-btn').onclick = () => openDiscovery();
+
+// ---------- add a server ----------
+const srvVals = () => Object.fromEntries([...document.querySelectorAll('#srv-form [data-k]')].map(i => [i.dataset.k, i.value.trim()]));
+function srvPreview() {
+  const r = SshConfig.hostBlock(srvVals(), hosts);
+  $('#srv-preview').textContent = r.block ? r.block.trim() : '';
+  $('#srv-msg').textContent = r.error && srvVals().alias ? t(r.error) : '';
+  $('#srv-save').disabled = !r.block;
+}
+document.querySelectorAll('#srv-form [data-k]').forEach(i => i.addEventListener('input', srvPreview));
+$('#srv-add-btn').onclick = () => {
+  const f = $('#srv-form');
+  f.hidden = !f.hidden;
+  if (!f.hidden) {
+    f.querySelectorAll('[data-k]').forEach(i => (i.value = ''));
+    f.querySelector('[data-k="user"]').value = hosts[0]?.user || '';
+    srvPreview(); f.querySelector('[data-k="alias"]').focus();
+  }
+};
+$('#srv-cancel').onclick = () => { $('#srv-form').hidden = true; };
+$('#srv-save').onclick = async () => {
+  const msg = $('#srv-msg');
+  const r = await window.hub.sshAdd(srvVals());
+  if (!r.ok) { msg.textContent = t(r.error); return; }
+  hosts = r.hosts;
+  $('#hosts').innerHTML = hosts.map(h => `<option value="${esc(h.alias)}">${esc(h.user)}@${esc(h.hostname)}</option>`).join('');
+  renderServerButtons();
+  $('#srv-form').hidden = true;
+  const added = hosts.find(h => h.alias === r.alias);
+  const box = $('#disc-results');
+  box.innerHTML = `<div class="muted">${esc(t('Added {n}. Testing key login…', { n: r.alias }))}</div>`;
+  const test = await window.hub.sshTest(r.alias);
+  if (test.ok) { probe(added.hostname); return; }
+  const why = { auth: t('Key login is not set up on this server yet.'), hostkey: t('The server’s host key changed. Check it before connecting (this can mean someone is intercepting).'), network: t('Could not reach the server.') }[test.reason] || t('Connection failed: {e}', { e: test.error });
+  box.innerHTML = `<div class="srv-result"><b>${esc(r.alias)}</b> <span class="muted">${esc(added.user)}@${esc(added.hostname)}</span><div class="err">${esc(why)}</div><div class="muted small">${esc(test.error || '')}</div>
+    ${test.reason === 'auth' ? `<button class="primary sm" id="srv-keysetup">${esc(t('Set up key login'))}</button> <span class="muted small">${esc(t('Opens a terminal running ssh-copy-id; you type the server password there once.'))}</span>` : ''}
+    <button class="sm" id="srv-retest">${esc(t('Test again'))}</button></div>`;
+  $('#srv-keysetup')?.addEventListener('click', () => {
+    addSession({ id: uid(), kind: 'local', agent: 'custom', name: `key setup · ${r.alias}`,
+      command: `ls ~/.ssh/id_*.pub >/dev/null 2>&1 || ssh-keygen -t ed25519; ssh-copy-id ${r.alias} && echo && echo "✅ Key login is set up. Go back to Discover servers and pick ${added.hostname}."` });
+    disc.close();
+  });
+  $('#srv-retest').onclick = async () => { const x = await window.hub.sshTest(r.alias); if (x.ok) probe(added.hostname); else $('#srv-retest').textContent = t('Still failing: {e}', { e: x.error }).slice(0, 80); };
+};
 $('#disc-close').onclick = () => disc.close();
 
 async function probe(hn) {

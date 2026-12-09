@@ -276,3 +276,10 @@ dialog textarea { width: 100%; }
 .resume-panel .check { flex-direction: row; gap: 6px; align-items: center; color: var(--muted); font-size: 11.5px; margin-bottom: 4px; }
 .resume-panel .convo { display: flex; justify-content: space-between; gap: 10px; text-align: left; padding: 5px 8px; font-size: 12px; }
 .resume-panel .convo span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#srv-form { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--panel-2); }
+.srv-grid { display: grid; grid-template-columns: 1fr 1.3fr 1fr 80px 1.4fr; gap: 8px; }
+.srv-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
+.srv-grid input { font: inherit; font-size: 12.5px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; outline: none; min-width: 0; }
+#srv-preview { margin: 0; font: 11.5px/1.45 "SF Mono", Menlo, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px; min-height: 18px; color: #aeb4bd; }
+.srv-actions { display: flex; align-items: center; gap: 8px; }
+.srv-result { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }

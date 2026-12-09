@@ -119,7 +119,19 @@
   </dialog>
 
   <dialog id="disc">
-    <div class="disc-head"><h2 data-i18n="🔭 Discover servers">🔭 Discover servers</h2><span class="muted" data-i18n="Attach to tmux sessions directly; for agents outside tmux, open a new session in the same folder.">Attach to tmux sessions directly; for agents outside tmux, open a new session in the same folder.</span><span class="spacer"></span><button id="disc-close" data-i18n="Close">Close</button></div>
+    <div class="disc-head"><h2 data-i18n="🔭 Discover servers">🔭 Discover servers</h2><span class="muted" data-i18n="Attach to tmux sessions directly; for agents outside tmux, open a new session in the same folder.">Attach to tmux sessions directly; for agents outside tmux, open a new session in the same folder.</span><span class="spacer"></span><button id="srv-add-btn" data-i18n="＋ Add server">＋ Add server</button><button id="disc-close" data-i18n="Close">Close</button></div>
+    <div id="srv-form" hidden>
+      <div class="srv-grid">
+        <label><span data-i18n="Name">Name</span><input data-k="alias" placeholder="gpu-box" autocomplete="off"></label>
+        <label><span data-i18n="Host / IP">Host / IP</span><input data-k="hostname" placeholder="192.168.1.50" autocomplete="off"></label>
+        <label><span data-i18n="User">User</span><input data-k="user" autocomplete="off"></label>
+        <label class="small-field"><span data-i18n="Port">Port</span><input data-k="port" placeholder="22" autocomplete="off"></label>
+        <label><span data-i18n="Key file (optional)">Key file (optional)</span><input data-k="identityFile" placeholder="~/.ssh/id_ed25519" autocomplete="off"></label>
+      </div>
+      <div class="muted small" data-i18n="This block is appended to ~/.ssh/config (a backup is saved as config.agenthub-bak), so plain `ssh NAME` works in your terminal too.">This block is appended to ~/.ssh/config (a backup is saved as config.agenthub-bak), so plain `ssh NAME` works in your terminal too.</div>
+      <pre id="srv-preview"></pre>
+      <div class="srv-actions"><span id="srv-msg" class="muted"></span><span class="spacer"></span><button id="srv-cancel" data-i18n="Cancel">Cancel</button><button id="srv-save" class="primary" data-i18n="Add to ~/.ssh/config">Add to ~/.ssh/config</button></div>
+    </div>
     <div id="disc-servers"></div>
     <div id="disc-results"></div>
   </dialog>
@@ -153,6 +165,7 @@
   <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
   <script src="lib/screen.js"></script>
+  <script src="lib/sshconfig.js"></script>
   <script src="i18n.js"></script>
   <script src="renderer.js"></script>
   <script src="rooms.js"></script>

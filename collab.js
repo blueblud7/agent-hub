@@ -18,7 +18,7 @@ const os = require('os');
 const EMBED = /embed|bge-|minilm/i;
 const MAX_TRANSCRIPT = 14000;
 
-module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDir }) {
+module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rpath, dataDir }) {
   const rooms = new Map();         // id -> room
   const tunnels = new Map();       // ssh alias -> { proc, base }
   const bins = {};                 // resolved local binaries
@@ -53,7 +53,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
     const entry = {};
     entry.ready = (async () => {
       const port = await freePort();
-      entry.proc = spawn('ssh', ['-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', `${port}:127.0.0.1:11434`, '--', where], { stdio: 'ignore' });
+      entry.proc = spawn('ssh', [...sshF, '-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', `${port}:127.0.0.1:11434`, '--', where], { stdio: 'ignore' });
       entry.proc.on('exit', () => { if (tunnels.get(where) === entry) tunnels.delete(where); });
       try { await waitPort(port, 8000); }
       catch (e) { try { entry.proc.kill(); } catch {} tunnels.delete(where); throw e; }
@@ -80,7 +80,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, rpath, dataDi
       const bin = await which('ollama');
       spawn(bin, ['serve'], { detached: true, stdio: 'ignore' }).unref();
     } else {
-      await new Promise(res => execFile('ssh', ['-o', 'BatchMode=yes', where, `${rpath}; nohup ollama serve >/tmp/ollama-serve.log 2>&1 &`], { timeout: 10000 }, res));
+      await new Promise(res => execFile('ssh', [...sshArgs(where), `${rpath}; nohup ollama serve >/tmp/ollama-serve.log 2>&1 &`], { timeout: 10000 }, res));
     }
     for (let i = 0; i < 20; i++) { const r = await ollamaModels(where); if (r.ok) return r; await new Promise(r => setTimeout(r, 500)); }
     return ollamaModels(where);
