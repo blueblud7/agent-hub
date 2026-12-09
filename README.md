@@ -1,3 +1,5 @@
+<img src="assets/icon.png" width="96" alt="">
+
 # Agent Hub
 
 One window for all your coding agents — **Claude Code, Codex, agy (Antigravity), Ollama** — running locally, on SSH servers, or as web sessions (claude.ai, Claude Code cloud, Codex cloud, Gemini).
@@ -21,7 +23,7 @@ npm start
 **Sessions**
 - Terminal tiles for local and SSH agents (xterm.js + node-pty), web tiles for claude.ai and friends
 - SSH sessions run inside tmux on the server, so they survive disconnects and reattach on restart (falls back to a plain shell where tmux is missing)
-- **Discover servers**: scans every account of a server from `~/.ssh/config` for tmux sessions, running agents and Ollama models
+- **Discover servers**: scans every account of a server from `~/.ssh/config` for tmux sessions, running agents and Ollama models. Claude sessions started in some other terminal can't be taken over, but **Resume here** lists that folder's recent conversations (by title) and reopens the one you pick with `claude --resume` inside tmux, optionally stopping the original process first
 - Per-session themes (Claude, Codex, Antigravity, Ollama, Ocean, Dracula, Solarized, Forest, Rose, Paper, Mono)
 - English by default, Korean included (EN / 한국어 toggle)
 

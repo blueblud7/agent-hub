@@ -270,3 +270,9 @@ dialog textarea { width: 100%; }
 .m-code { font: 11.5px/1.4 "SF Mono", Menlo, monospace; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 6px 0; white-space: pre-wrap; }
 .room-bar .room-clear { padding: 3px 6px; }
 .m-check { font: 11px/1.4 "SF Mono", Menlo, monospace; margin: 0; white-space: pre-wrap; max-height: 220px; overflow: auto; color: var(--muted); }
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand .logo { width: 22px; height: 22px; }
+.resume-panel { display: flex; flex-direction: column; gap: 3px; margin: 0 6px 8px 34px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.resume-panel .check { flex-direction: row; gap: 6px; align-items: center; color: var(--muted); font-size: 11.5px; margin-bottom: 4px; }
+.resume-panel .convo { display: flex; justify-content: space-between; gap: 10px; text-align: left; padding: 5px 8px; font-size: 12px; }
+.resume-panel .convo span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

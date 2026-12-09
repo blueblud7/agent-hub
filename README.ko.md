@@ -1,3 +1,5 @@
+<img src="assets/icon.png" width="96" alt="">
+
 # Agent Hub (프로토타입)
 
 [English](README.md)

@@ -144,6 +144,12 @@ const I18N = {
     'Build mode needs a builder': '빌드 루프에는 빌더가 필요해요',
     'The builder must be a local Claude Code, Codex or agy (it edits the workspace)': '빌더는 이 Mac의 Claude Code / Codex / agy 여야 해요 (작업 폴더를 수정하므로)',
     'Verify command (run by Agent Hub after each build; optional)': '검증 명령 (빌드마다 Agent Hub가 직접 실행, 선택)',
+    'Resume here ▾': '여기서 이어 열기 ▾',
+    'Stop the original process ({tty}) first — two processes writing one conversation can conflict': '원래 프로세스({tty})를 먼저 종료 — 두 프로세스가 같은 대화에 쓰면 꼬일 수 있어요',
+    'most recent': '가장 최근',
+    'Could not stop the original process. Resume anyway?': '원래 프로세스를 종료하지 못했어요. 그래도 이어서 열까요?',
+    '{n}h ago': '{n}시간 전',
+    '{n}d ago': '{n}일 전',
     // ollama
     'Model': '모델',
     'Models': '모델',

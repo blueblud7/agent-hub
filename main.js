@@ -113,11 +113,13 @@ function hooksFile() {
 
 function agentCommand(s, remote) {
   switch (s.agent) {
-    case 'claude':
+    case 'claude': {
+      const resume = /^[0-9a-f-]{36}$/i.test(s.resume || '') ? ` --resume ${s.resume}` : '';
       // remote: pass the settings as base64 to avoid nested quoting and copying a file to the server
       return remote
-        ? `claude --settings "$(echo ${hookB64} | base64 -d)"`
-        : `claude --settings ${sq(hooksFile())}`;
+        ? `claude${resume} --settings "$(echo ${hookB64} | base64 -d)"`
+        : `claude${resume} --settings ${sq(hooksFile())}`;
+    }
     case 'codex': return 'codex';
     case 'agy': return 'agy';
     case 'ollama': return `ollama run ${String(s.model || 'llama3.2').replace(/[^\w.:\/-]/g, '')}`;
@@ -184,6 +186,37 @@ for p in $pids; do
   intmux=0; tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -q '^TMUX=' && intmux=1
   echo "@P|$p|$tty|$et|$intmux|$cwd|$args"
 done
+command -v python3 >/dev/null 2>&1 && python3 - <<'PYEOF' 2>/dev/null
+# Recent Claude conversations for each folder a claude process runs in (title from the file head).
+import os, re, json, glob
+cwds = set()
+for d in glob.glob('/proc/[0-9]*'):
+    try:
+        if os.stat(d).st_uid != os.getuid(): continue
+        argv = open(d + '/cmdline', 'rb').read().split(b'\0')
+        if not argv or os.path.basename(argv[0].decode(errors='ignore')) != 'claude': continue
+        cwds.add(os.readlink(d + '/cwd'))
+    except Exception: pass
+for cwd in sorted(cwds):
+    pdir = os.path.expanduser('~/.claude/projects/' + re.sub(r'[^A-Za-z0-9-]', '-', cwd))
+    files = sorted(glob.glob(pdir + '/*.jsonl'), key=os.path.getmtime, reverse=True)[:6]
+    for f in files:
+        title = ''
+        try:
+            with open(f, 'rb') as fh:
+                for raw in fh.read(65536).split(b'\n')[:200]:
+                    try: o = json.loads(raw)
+                    except Exception: continue
+                    if o.get('type') == 'custom-title': title = o.get('customTitle') or title; break
+                    if o.get('type') == 'ai-title' and not title: title = o.get('aiTitle') or ''
+                    if o.get('type') == 'user' and not title:
+                        c = o.get('message', {}).get('content')
+                        if isinstance(c, list): c = ' '.join(x.get('text', '') for x in c if isinstance(x, dict))
+                        if isinstance(c, str) and not c.startswith('<'): title = c
+        except Exception: pass
+        title = ' '.join(str(title).split())[:80].replace('|', '/')
+        print('@R|%s|%s|%d|%s' % (cwd, os.path.basename(f)[:-6], os.path.getmtime(f), title))
+PYEOF
 `;
 
 function probeAlias(alias) {
@@ -202,6 +235,7 @@ function probeAlias(alias) {
         const f = line.split('|');
         if (f[0] === '@INFO') Object.assign(r, { user: f[1], host: f[2], hasTmux: !!f[3], has: { claude: !!f[4], codex: !!f[5], agy: !!f[6], ollama: !!f[8] }, hasCurl: !!f[7], ollamaModels: [] });
         if (f[0] === '@OL') r.ollamaModels = f[1].split(',').filter(Boolean);
+        if (f[0] === '@R') (r.convos ||= []).push({ cwd: f[1], id: f[2], mtime: Number(f[3]) * 1000, title: f.slice(4).join('|') });
         if (f[0] === '@S') r.tmux.push({ name: f[1], attached: Number(f[2]), cmd: f[3], cwd: f[4], activity: Number(f[5]) });
         if (f[0] === '@P') r.procs.push({ pid: f[1], tty: f[2], etime: f[3], inTmux: f[4] === '1', cwd: f[5], args: f.slice(6).join('|') });
       }
@@ -388,6 +422,11 @@ function stopPty(id) {
 // ---------- IPC ----------
 ipcMain.handle('init', () => ({ sessions: loadSessions(), hosts: sshHosts(), port: HOOK_PORT, home: os.homedir() }));
 // Scan every account configured for the same server (HostName) in parallel
+// Stop a process the user chose in server discovery (their own account; pid must be numeric).
+ipcMain.handle('remote:kill', (_e, { host, pid }) => new Promise(res => {
+  if (!validHost(host) || !/^\d+$/.test(String(pid))) return res(false);
+  require('child_process').execFile('ssh', ['-o', 'BatchMode=yes', ...CTL, '--', host, `kill ${pid}`], { timeout: 10000 }, err => res(!err));
+}));
 ipcMain.handle('remote:probe', async (_e, hostname) => {
   const seen = new Set();
   const aliases = sshHosts().filter(h => h.hostname === hostname && !seen.has(h.user) && seen.add(h.user));
@@ -420,6 +459,7 @@ function createWindow() {
     width: 1500, height: 950, minWidth: 900, minHeight: 600,
     title: 'Agent Hub', backgroundColor: '#0e1014',
     titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 },
+    icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), webviewTag: true, contextIsolation: true },
   });
   win.loadFile('index.html');
@@ -430,6 +470,7 @@ function createWindow() {
 if (process.env.AGENT_HUB_USERDATA) app.setPath('userData', process.env.AGENT_HUB_USERDATA);
 
 app.whenReady().then(() => {
+  if (process.platform === 'darwin') app.dock?.setIcon(path.join(__dirname, 'assets', 'icon.png'));
   loadToken();
   hooksFile();   // write it up front so custom commands can pass it to --settings too
   collab = createCollab({

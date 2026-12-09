@@ -172,7 +172,7 @@ function metaLabel(s) {
   if (s.kind === 'room') return roomMeta(s);
   const h = hostOf(s.host);
   const where = s.kind === 'ssh' ? `${h ? h.user + '@' + shortHost(h.hostname) : s.host}${s.attach ? ' · tmux:' + s.attach : s.tmux ? ' · tmux' : ''}` : 'local';
-  return `${AGENT_LABEL[s.agent] || s.agent}${s.model ? ' ' + s.model : ''} · ${where}${s.cwd ? ' · ' + s.cwd : ''}`;
+  return `${AGENT_LABEL[s.agent] || s.agent}${s.model ? ' ' + s.model : ''}${s.resume ? ' ↻' : ''} · ${where}${s.cwd ? ' · ' + s.cwd : ''}`;
 }
 function startHint(s) {
   if (s.kind !== 'ssh') return t('Run {a}', { a: AGENT_LABEL[s.agent] });
@@ -497,6 +497,10 @@ function openSession(id) {
   views.get(id)?.term?.focus();
 }
 
+function agoMs(ts) {
+  const m = Math.round((Date.now() - ts) / 60000);
+  return m < 60 ? t('{n}m ago', { n: m }) : m < 1440 ? t('{n}h ago', { n: Math.round(m / 60) }) : t('{n}d ago', { n: Math.round(m / 1440) });
+}
 function ago(ts) {
   const s = Math.round((Date.now() - ts) / 1000);
   return s < 60 ? t('{n}s ago', { n: s }) : t('{n}m ago', { n: Math.round(s / 60) });
@@ -652,12 +656,34 @@ async function probe(hn) {
       const row = el('div', 'row');
       row.innerHTML = `<span class="kind bare">${esc(p.tty)}</span><b>${esc(folder)}</b><span class="muted" title="${esc(p.cwd)}">${esc(p.args.slice(0, 40))} · ${esc(t('{t} running', { t: p.etime }))}</span><span class="spacer"></span>
         <span class="muted small" title="${t('Owned by another terminal outside tmux, so its screen can’t be taken over')}">${t('Can’t attach')}</span>
-        <button type="button" class="sm">${esc(t('New {a} here', { a: AGENT_LABEL[agent] }))}</button>`;
-      row.querySelector('button').onclick = () => {
+        ${agent === 'claude' && (r.convos || []).some(c => c.cwd === p.cwd) ? `<button type="button" class="sm primary" data-resume>${esc(t('Resume here ▾'))}</button>` : ''}
+        <button type="button" class="sm" data-new>${esc(t('New {a} here', { a: AGENT_LABEL[agent] }))}</button>`;
+      row.querySelector('[data-new]').onclick = () => {
         addSession({ id: uid(), kind: 'ssh', host: r.alias, agent, cwd: p.cwd, tmux: !!r.hasTmux, name: `${folder} · ${shortHost(hn)}` });
         disc.close();
       };
       rows.appendChild(row);
+      // Resume: list this folder's recent conversations; open the chosen one with `claude --resume <id>` in tmux.
+      const rb = row.querySelector('[data-resume]');
+      if (rb) {
+        const panel = el('div', 'resume-panel');
+        panel.hidden = true;
+        const convos = r.convos.filter(c => c.cwd === p.cwd);
+        panel.innerHTML = `<label class="check small"><input type="checkbox" checked> ${esc(t('Stop the original process ({tty}) first — two processes writing one conversation can conflict', { tty: p.tty }))}</label>` +
+          convos.map((c, i) => `<button type="button" class="convo" data-cid="${esc(c.id)}"><span>↻ ${esc(c.title || c.id.slice(0, 8))}</span><span class="muted small">${esc(agoMs(c.mtime))}${i === 0 ? ' · ' + esc(t('most recent')) : ''}</span></button>`).join('');
+        rb.onclick = () => { panel.hidden = !panel.hidden; };
+        panel.querySelectorAll('[data-cid]').forEach(b => b.onclick = async () => {
+          const c = convos.find(x => x.id === b.dataset.cid);
+          if (panel.querySelector('input').checked) {
+            b.disabled = true;
+            const ok = await window.hub.remoteKill(r.alias, p.pid);
+            if (!ok && !confirm(t('Could not stop the original process. Resume anyway?'))) { b.disabled = false; return; }
+          }
+          addSession({ id: uid(), kind: 'ssh', host: r.alias, agent: 'claude', cwd: p.cwd, tmux: !!r.hasTmux, resume: c.id, name: `${(c.title || folder).slice(0, 24)} · ${shortHost(hn)}` });
+          disc.close();
+        });
+        rows.appendChild(panel);
+      }
     }
     if (r.ollamaModels?.length) {
       const row = el('div', 'row ollama-row');

@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('hub', {
   hookSnippet: () => ipcRenderer.invoke('hook-snippet'),
   debugScreen: id => ipcRenderer.invoke('debug:screen', id),
   probe: hostname => ipcRenderer.invoke('remote:probe', hostname),
+  remoteKill: (host, pid) => ipcRenderer.invoke('remote:kill', { host, pid }),
   start: (session, cols, rows) => ipcRenderer.send('pty:start', { session, cols, rows }),
   stop: id => ipcRenderer.send('pty:stop', id),
   write: (id, data, broadcast = false) => ipcRenderer.send('pty:write', { id, data, broadcast }),
