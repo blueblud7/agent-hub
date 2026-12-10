@@ -260,6 +260,11 @@ const I18N = {
     'not found in your ssh config': 'ssh 설정에서 찾지 못했어요',
     'If the server is up, macOS may be blocking Agent Hub from the local network: allow it under Privacy & Security → Local Network, then try again.': '서버가 켜져 있다면 macOS가 Agent Hub의 로컬 네트워크 접근을 막고 있을 수 있어요. 개인정보 보호 및 보안 → 로컬 네트워크에서 허용한 뒤 다시 시도하세요.',
     'Open Local Network settings': '로컬 네트워크 설정 열기',
+    'Scan this server': '이 서버 살펴보기', 'Use Tailscale address': 'Tailscale 주소 사용', 'not a Tailscale address': 'Tailscale 주소가 아니에요',
+    'This server is on Tailscale ({ip}). Switch to that address and it stays reachable when you leave this network.': '이 서버는 Tailscale({ip})에 있어요. 그 주소로 바꾸면 이 네트워크를 벗어나도 연결돼요.',
+    'Change the address of {n} in ~/.ssh/config from {a} to {b}?': '~/.ssh/config 에서 {n}의 주소를 {a} → {b} 로 바꿀까요?',
+    'When the app opens': '앱을 열 때', 'Start sessions automatically': '세션 자동 시작', 'Server sessions reattach to tmux where they left off.': '서버 세션은 tmux에 다시 붙어 하던 곳에서 이어져요.',
+    'Continue the last local conversation': '로컬 대화 이어서 열기', 'Claude Code on this Mac reopens its most recent conversation in that folder.': '이 Mac의 Claude Code가 그 폴더의 마지막 대화를 다시 열어요.',
     // ollama
     'Model': '모델',
     'Models': '모델',

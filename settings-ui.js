@@ -14,6 +14,8 @@ async function openSettings() {
   $('#set-tmux').checked = SETTINGS.tmuxDefault;
   $('#set-worktree').checked = SETTINGS.worktreeDefault;
   $('#set-autoupdate').checked = SETTINGS.autoUpdateCheck;
+  $('#set-autostart').checked = SETTINGS.autoStart;
+  $('#set-resume').checked = SETTINGS.resumeLocal;
   $('#font-val').textContent = SETTINGS.fontSize;
   const a = await window.hub.about();
   $('#set-version').textContent = `Agent Hub ${a.version}${a.commit ? ' · ' + a.commit : ''}${a.packaged ? ' · ' + t('built app: update with git pull && npm run build') : ''}`;
@@ -26,6 +28,8 @@ $('#settings-close').onclick = () => $('#settings').close();
 $('#set-notify').onchange = e => setSetting('notifications', e.target.checked);
 $('#set-tmux').onchange = e => setSetting('tmuxDefault', e.target.checked);
 $('#set-worktree').onchange = e => setSetting('worktreeDefault', e.target.checked);
+$('#set-autostart').onchange = e => setSetting('autoStart', e.target.checked);
+$('#set-resume').onchange = e => setSetting('resumeLocal', e.target.checked);
 $('#set-autoupdate').onchange = e => setSetting('autoUpdateCheck', e.target.checked);
 $('#font-dec').onclick = () => { setSetting('fontSize', Math.max(10, SETTINGS.fontSize - 0.5)); applyFontSize(); };
 $('#font-inc').onclick = () => { setSetting('fontSize', Math.min(20, SETTINGS.fontSize + 0.5)); applyFontSize(); };

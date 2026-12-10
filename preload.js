@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('hub', {
   probe: hostname => ipcRenderer.invoke('remote:probe', hostname),
   sshAdd: opts => ipcRenderer.invoke('ssh:add', opts),
   sshUpdate: (alias, fields) => ipcRenderer.invoke('ssh:update', { alias, fields }),
+  sshTailscale: (hostname, ip) => ipcRenderer.invoke('ssh:tailscale', { hostname, ip }),
   sshRemove: alias => ipcRenderer.invoke('ssh:remove', alias),
   openLocalNetwork: () => ipcRenderer.send('open:localnetwork'),
   sshTest: alias => ipcRenderer.invoke('ssh:test', alias),

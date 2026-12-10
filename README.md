@@ -112,6 +112,12 @@ npm run build      # → dist/Agent Hub-darwin-arm64/Agent Hub.app (drag it to A
 ```
 The built app and `npm start` share sessions and settings. The first time it reaches a server on your network, macOS asks to allow **Local Network** access; until you allow it (System Settings → Privacy & Security → Local Network) LAN hosts fail with "No route to host". The build signs with a certificate from your keychain when one exists, so the permission survives rebuilds. It is unsigned (for your own machine) and has no self-update: pull and build again to update it.
 
+## Reopening and working away from your network
+
+- When the app opens it starts your sessions again (Settings → When the app opens). Server sessions reattach to their tmux session; a local Claude Code session continues its most recent conversation in that folder.
+- Servers reached by a LAN address stop responding once you leave that network. If a server runs Tailscale, Discover servers shows **Use Tailscale address**: it rewrites `HostName` for that server's entries in `~/.ssh/config` (backup first) and adds `HostKeyAlias` so the host key you already trust keeps being used.
+- Each account in Discover servers has ✎ (edit) and 🗑 (remove from `~/.ssh/config`).
+
 ## Updating
 Agent Hub checks GitHub on start and every 6 hours. When there are new commits, a banner at the top of the sidebar lists them. **Install update** fast-forwards the install (`git pull --ff-only`) and runs `npm install` only if dependencies changed, while the app keeps running; the new version applies the next time you open Agent Hub, or right away with **Restart now**. Server sessions keep running in tmux across restarts. If you edited files in the install folder, the update waits until you commit or stash them. The ⟳ button in the sidebar footer checks right away.
 

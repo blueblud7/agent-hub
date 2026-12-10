@@ -57,6 +57,11 @@ function addSshHost(opts) {
 // Edit or remove an entry (backup first). `fields` = null removes it.
 function changeSshHost(alias, fields) {
   const text = fs.readFileSync(SSH_CONFIG, 'utf8');
+  if (fields) {
+    // moving to a Tailscale address: the server is the same machine, so keep using the host key recorded for the old address
+    const old = sshHosts().find(h => h.alias === alias);
+    if (old && SshConfig.isTailscale(fields.hostname) && !SshConfig.isTailscale(old.hostname)) fields = { ...fields, hostKeyAlias: old.hostname };
+  }
   const r = fields ? SshConfig.updateHost(text, alias, fields, sshHosts()) : { text: SshConfig.removeHost(text, alias) };
   if (r.error) return { ok: false, error: r.error };
   if (r.text == null) return { ok: false, error: 'not found in your ssh config' };
@@ -183,10 +188,18 @@ function hooksFile() {
   return f;
 }
 
+// Claude Code keeps one folder of conversations per working directory (path with non-alphanumerics → "-").
+function hasClaudeConversation(cwd) {
+  try {
+    const dir = path.join(os.homedir(), '.claude', 'projects', fs.realpathSync(path.resolve(cwd || os.homedir())).replace(/[^A-Za-z0-9]/g, '-'));
+    return fs.readdirSync(dir).some(f => f.endsWith('.jsonl'));
+  } catch { return false; }
+}
 function agentCommand(s, remote) {
   switch (s.agent) {
     case 'claude': {
-      const resume = /^[0-9a-f-]{36}$/i.test(s.resume || '') ? ` --resume ${s.resume}` : '';
+      let resume = /^[0-9a-f-]{36}$/i.test(s.resume || '') ? ` --resume ${s.resume}` : '';
+      if (!resume && !remote && s.continueLast && hasClaudeConversation(s.cwd)) resume = ' --continue';
       // remote: pass the settings as base64 to avoid nested quoting and copying a file to the server
       return remote
         ? `claude${resume} --settings "$(echo ${hookB64} | base64 -d)"`
@@ -253,6 +266,7 @@ const PROBE = String.raw`
 export PATH=$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH
 echo "@INFO|$(id -un)|$(hostname)|$(command -v tmux)|$(command -v claude)|$(command -v codex)|$(command -v agy)|$(command -v curl)|$(command -v ollama)"
 for c in gemini opencode cursor-agent muse; do command -v $c >/dev/null 2>&1 && echo "@HAS|$c"; done
+command -v tailscale >/dev/null 2>&1 && echo "@TS|$(tailscale ip -4 2>/dev/null | head -1)"
 command -v ollama >/dev/null && echo "@OL|$(ollama list 2>/dev/null | awk 'NR>1{print $1}' | grep -viE 'embed|bge-|minilm' | tr '\n' ',')"
 tmux ls -F '@S|#{session_name}|#{session_attached}|#{pane_current_command}|#{pane_current_path}|#{session_activity}' 2>/dev/null
 pids=$(pgrep -u "$(id -u)" -f '(^|/)(claude|codex|agy)( |$)' 2>/dev/null)
@@ -309,6 +323,7 @@ async function probeAlias(alias) {
     const f = line.split('|');
     if (f[0] === '@INFO') Object.assign(r, { user: f[1], host: f[2], hasTmux: !!f[3], has: { claude: !!f[4], codex: !!f[5], agy: !!f[6], ollama: !!f[8] }, hasCurl: !!f[7], ollamaModels: [] });
     if (f[0] === '@OL') r.ollamaModels = (f[1] || '').split(',').filter(Boolean);
+    if (f[0] === '@TS' && SshConfig.isTailscale(f[1])) r.tailscale = f[1];
     if (f[0] === '@HAS' && r.has) { const a = Agents.LIST.find(x => x.bin === f[1]); if (a) r.has[a.id] = true; }
     if (f[0] === '@R') (r.convos ||= []).push({ cwd: f[1], id: f[2], mtime: Number(f[3]) * 1000, title: f.slice(4).join('|') });
     if (f[0] === '@S') r.tmux.push({ name: f[1], attached: Number(f[2]), cmd: f[3], cwd: f[4], activity: Number(f[5]) });
@@ -577,7 +592,7 @@ function stopPty(id) {
 
 // ---------- IPC ----------
 // ---------- settings ----------
-const SETTING_DEFAULTS = { fontSize: 12.5, notifications: true, tmuxDefault: true, worktreeDefault: false, autoUpdateCheck: true };
+const SETTING_DEFAULTS = { fontSize: 12.5, notifications: true, tmuxDefault: true, worktreeDefault: false, autoUpdateCheck: true, autoStart: true, resumeLocal: true };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = null;
 function getSettings() {
@@ -657,6 +672,20 @@ ipcMain.handle('ssh:passwordlogin', (_e, alias) => validHost(alias)
   : null);
 ipcMain.handle('ssh:add', (_e, opts) => { try { return addSshHost(opts); } catch (e) { return { ok: false, error: String(e.message || e) }; } });
 ipcMain.handle('ssh:update', (_e, { alias, fields }) => { try { return changeSshHost(alias, fields); } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+// Point every account of one server at its Tailscale address (one backup, all-or-nothing).
+ipcMain.handle('ssh:tailscale', (_e, { hostname, ip }) => {
+  try {
+    if (!SshConfig.isTailscale(ip)) return { ok: false, error: 'not a Tailscale address' };
+    const before = fs.readFileSync(SSH_CONFIG, 'utf8');
+    const targets = sshHosts().filter(h => h.hostname === hostname);
+    for (const h of targets) {
+      const r = changeSshHost(h.alias, { alias: h.alias, hostname: ip, user: h.user, port: h.port === 22 ? '' : h.port, identityFile: h.identityFile || '' });
+      if (!r.ok) { fs.writeFileSync(SSH_CONFIG, before, { mode: 0o600 }); return r; }
+    }
+    fs.writeFileSync(`${SSH_CONFIG}.agenthub-bak`, before, { mode: 0o600 });
+    return { ok: true, hosts: sshHosts(), changed: targets.map(h => h.alias) };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+});
 ipcMain.handle('ssh:remove', (_e, alias) => { try { return changeSshHost(alias, null); } catch (e) { return { ok: false, error: String(e.message || e) }; } });
 // macOS asks once per app whether it may reach devices on the local network; without it LAN hosts fail with "No route to host".
 ipcMain.on('open:localnetwork', () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork'));

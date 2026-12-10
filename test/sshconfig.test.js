@@ -115,3 +115,13 @@ test('updateHost: a shared block is split so the other name keeps its settings',
   assert.equal(hosts.find(h => h.alias === 'b').hostname, 'shared.example.com');
   assert.equal(hosts.find(h => h.alias === 'a').hostname, '10.1.1.1');
 });
+
+test('isTailscale + HostKeyAlias: moving to a Tailscale address keeps the recorded host key', () => {
+  assert.ok(S.isTailscale('100.103.70.40')); assert.ok(S.isTailscale('box.tail1234.ts.net'));
+  assert.ok(!S.isTailscale('100.10.1.1')); assert.ok(!S.isTailscale('192.168.1.40'));
+  const r = S.updateHost(CFG2, 'devbox', { alias: 'devbox', hostname: '100.103.70.40', user: 'alice', hostKeyAlias: '10.0.0.5' }, S.parse(CFG2, 'me'));
+  assert.match(r.text, /Host devbox\n  HostName 100\.103\.70\.40\n  User alice\n  ForwardAgent yes\n  HostKeyAlias 10\.0\.0\.5\n/);
+  const again = S.updateHost(r.text, 'devbox', { alias: 'devbox', hostname: '100.103.70.41', user: 'alice', hostKeyAlias: 'zzz' }, S.parse(r.text, 'me'));
+  assert.equal((again.text.match(/HostKeyAlias/g) || []).length, 1);
+  assert.match(again.text, /HostKeyAlias 10\.0\.0\.5/);
+});

@@ -42,7 +42,7 @@ function detailText(d) {
   return t(d);
 }
 
-const SETTINGS = { fontSize: 12.5, notifications: true, tmuxDefault: true, worktreeDefault: false, autoUpdateCheck: true };
+const SETTINGS = { fontSize: 12.5, notifications: true, tmuxDefault: true, worktreeDefault: false, autoUpdateCheck: true, autoStart: true, resumeLocal: true };
 let sessions = [];
 let hosts = [];          // [{ alias, hostname, user }]
 const hostOf = alias => hosts.find(h => h.alias === alias);
@@ -73,6 +73,8 @@ const isTerm = s => s.kind === 'local' || s.kind === 'ssh';
   $('#f-theme').innerHTML = `<option value="">${esc(t('Agent default'))}</option>` + Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${esc(t.label)}</option>`).join('');
   $('#foot').textContent = `127.0.0.1:${info.port}`;
   for (const s of sessions) createTile(s, { autostart: false });
+  // reconnect what was open last time (staggered so several SSH logins don't start at once)
+  sessions.filter(isTerm).forEach((s, i) => { const v = views.get(s.id); if (v) v.restored = true; if (SETTINGS.autoStart) setTimeout(() => !views.get(s.id)?.running && startSession(s.id), 400 + i * 500); });
   focusedId = sessions[0]?.id || null;
   $('#auto-follow').checked = autoFollow;
   setLang(LANG);
@@ -200,7 +202,9 @@ function startSession(id) {
   v.overlay.hidden = true;
   v.term.reset();
   v.fit.fit();
-  window.hub.start(s, v.term.cols, v.term.rows);
+  // first start after reopening the app: a local Claude picks up its last conversation in that folder
+  window.hub.start(v.restored && SETTINGS.resumeLocal ? { ...s, continueLast: true } : s, v.term.cols, v.term.rows);
+  v.restored = false;
   v.running = true;
   v.term.focus();
   renderTargets();
@@ -726,9 +730,23 @@ function renderServerButtons() {
   const servers = [...new Set(hosts.map(h => h.hostname))];
   $('#disc-servers').innerHTML = servers.map(hn => {
     const accts = hosts.filter(h => h.hostname === hn).map(h => h.alias);
-    return `<button type="button" data-hn="${esc(hn)}"><b>${esc(shortHost(hn))}</b> <span>${esc(hn)}</span><small>${esc(accts.join(', '))}</small></button>`;
+    return `<div class="srv-card" data-hn="${esc(hn)}"><button type="button" class="srv-scan" data-hn="${esc(hn)}" title="${esc(t('Scan this server'))}"><b>${esc(shortHost(hn))}</b> <span>${esc(hn)}${SshConfig.isTailscale(hn) ? ' · Tailscale' : ''}</span></button>
+      ${accts.map(a => `<div class="srv-acct"><span>${esc(a)}</span><button type="button" class="ic" data-edit="${esc(a)}" title="${esc(t('Edit'))}">✎</button><button type="button" class="ic" data-del="${esc(a)}" title="${esc(t('Remove from ssh config'))}">🗑</button></div>`).join('')}</div>`;
   }).join('') || `<div class="muted">${t('No hosts in ~/.ssh/config')}</div>`;
-  $('#disc-servers').querySelectorAll('button').forEach(b => b.onclick = () => probe(b.dataset.hn));
+  const box = $('#disc-servers');
+  box.querySelectorAll('.srv-scan').forEach(b => b.onclick = () => probe(b.dataset.hn));
+  box.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openServerForm(b.dataset.edit));
+  box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => removeServer(b.dataset.del));
+}
+async function removeServer(alias) {
+  const hn = hosts.find(h => h.alias === alias)?.hostname;
+  const used = sessions.filter(s => s.kind === 'ssh' && s.host === alias).length;
+  if (!confirm(t('Remove "{n}" from ~/.ssh/config?', { n: alias }) + (used ? '\n' + t('{n} session(s) here use it and will stop connecting.', { n: used }) : '') + '\n' + t('A backup is saved as config.agenthub-bak.'))) return;
+  const x = await window.hub.sshRemove(alias);
+  if (!x.ok) return alert(t(x.error));
+  hosts = x.hosts; refreshHostList(); renderServerButtons();
+  if ($('#disc-servers .srv-card.active')?.dataset.hn === hn || !hosts.some(h => h.hostname === hn)) $('#disc-results').innerHTML = '';
+  if (hosts.some(h => h.hostname === hn) && $('#disc-results').children.length) probe(hn);
 }
 function openDiscovery(preHost) {
   renderServerButtons();
@@ -805,25 +823,30 @@ $('#srv-save').onclick = async () => {
 $('#disc-close').onclick = () => disc.close();
 
 async function probe(hn) {
-  $('#disc-servers').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.hn === hn));
+  $('#disc-servers').querySelectorAll('.srv-card').forEach(b => b.classList.toggle('active', b.dataset.hn === hn));
   const box = $('#disc-results');
   box.innerHTML = `<div class="muted">${esc(t('Scanning {h}… (key auth only; accounts that need a password are skipped)', { h: hn }))}</div>`;
   const results = await window.hub.probe(hn);
   box.innerHTML = '';
+  const ts = results.find(r => r.tailscale)?.tailscale;
+  if (ts && !SshConfig.isTailscale(hn)) {
+    const tip = el('div', 'ts-tip');
+    tip.innerHTML = `<span>${esc(t('This server is on Tailscale ({ip}). Switch to that address and it stays reachable when you leave this network.', { ip: ts }))}</span><button class="sm">${esc(t('Use Tailscale address'))}</button>`;
+    tip.querySelector('button').onclick = async () => {
+      if (!confirm(t('Change the address of {n} in ~/.ssh/config from {a} to {b}?', { n: results.map(r => r.alias).join(', '), a: hn, b: ts }) + '\n' + t('A backup is saved as config.agenthub-bak.'))) return;
+      const x = await window.hub.sshTailscale(hn, ts);
+      if (!x.ok) return alert(t(x.error));
+      hosts = x.hosts; refreshHostList(); renderServerButtons(); render(); probe(ts);
+    };
+    box.appendChild(tip);
+  }
   for (const r of results) {
     const sec = el('section', 'acct');
     const tools = r.ok ? (r.os === 'windows' ? '<span class="tool on">windows</span>' : '') + ['claude', 'codex', 'agy', 'ollama'].map(a => `<span class="tool ${r.has?.[a] ? 'on' : ''}">${a}</span>`).join('') + ['gemini', 'opencode', 'cursor', 'muse'].filter(a => r.has?.[a]).map(a => `<span class="tool on">${a}</span>`).join('') + `<span class="tool ${r.hasTmux ? 'on' : ''}">tmux</span>` : '';
     sec.innerHTML = `<div class="acct-head"><b>${esc(r.alias)}</b><button type="button" class="ic" data-srv="edit" title="${esc(tr('Edit'))}">✎</button><button type="button" class="ic" data-srv="del" title="${esc(tr('Remove from ssh config'))}">🗑</button><span class="muted">${esc(r.user || '')}@${esc(hn)}</span>${tools}<span class="spacer"></span>
       ${r.ok ? `<span class="new-btns">${t('New:')} ${['claude', 'codex', 'agy', 'gemini', 'opencode', 'cursor', 'muse', 'shell'].filter(a => a === 'shell' || r.has?.[a]).map(a => `<button type="button" data-new="${a}">${AGENT_LABEL[a]}</button>`).join('')}</span>` : ''}</div>`;
     sec.querySelector('[data-srv="edit"]').onclick = () => openServerForm(r.alias);
-    sec.querySelector('[data-srv="del"]').onclick = async () => {
-      const used = sessions.filter(s => s.kind === 'ssh' && s.host === r.alias).length;
-      if (!confirm(t('Remove "{n}" from ~/.ssh/config?', { n: r.alias }) + (used ? '\n' + t('{n} session(s) here use it and will stop connecting.', { n: used }) : '') + '\n' + t('A backup is saved as config.agenthub-bak.'))) return;
-      const x = await window.hub.sshRemove(r.alias);
-      if (!x.ok) return alert(t(x.error));
-      hosts = x.hosts; refreshHostList(); renderServerButtons();
-      hosts.some(h => h.hostname === hn) ? probe(hn) : openDiscovery();
-    };
+    sec.querySelector('[data-srv="del"]').onclick = () => removeServer(r.alias);
     if (!r.ok) {
       const err = el('div', 'err', esc(t('Connection failed: {e}', { e: r.error })));
       if (/No route to host/i.test(r.error)) {
