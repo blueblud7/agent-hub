@@ -26,6 +26,8 @@ function loadSessions() {
 }
 function saveSessions(list) {
   fs.mkdirSync(path.dirname(storeFile()), { recursive: true });
+  // keep the previous list whenever it shrinks, so removed sessions can be brought back
+  try { const prev = loadSessions(); if (prev.length > list.length) fs.writeFileSync(storeFile().replace(/\.json$/, '.prev.json'), JSON.stringify(prev, null, 2)); } catch {}
   fs.writeFileSync(storeFile(), JSON.stringify(list, null, 2));
 }
 
@@ -699,6 +701,9 @@ if (app.isPackaged) {
 }
 
 app.setName('Agent Hub');
+// One instance per data folder: a second copy could not bind the hook port and would fight over sessions.
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 app.whenReady().then(() => {
   buildMenu();
   if (process.platform === 'darwin') app.dock?.setIcon(path.join(__dirname, 'assets', 'icon.png'));
