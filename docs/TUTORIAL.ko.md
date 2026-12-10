@@ -304,7 +304,7 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 | 서버가 Connection failed | 키 로그인 안 됨 → **＋ Add server**의 **Set up key login**, 또는 `ssh-copy-id 이름` |
 | 서버 Ollama가 느림 | GPU 없는 서버는 CPU로 돌아 느리고 서버에 부하를 줘요 |
 | 룸을 멈췄는데 서버에서 계속 돎 | 원격 에이전트는 현재 응답을 끝내고 멈춰요 (알려진 제한) |
-| 앱 업데이트 | 새 버전이 나오면 사이드바 위에 **⬆ Update available** 배너가 떠요 → **Update & restart**. 바로 확인하려면 사이드바 맨 아래 ⟳. (직접 하려면 `git pull && npm install`) |
+| 앱 업데이트 | 새 버전이 나오면 사이드바 위에 **⬆ Update available** 배너가 떠요 → **Install update** (앱은 계속 켜져 있고, 다음에 열 때 적용. 바로 적용하려면 **Restart now**). 바로 확인하려면 사이드바 맨 아래 ⟳. (직접 하려면 `git pull && npm install`) |
 
 ---
 

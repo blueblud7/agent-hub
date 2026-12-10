@@ -89,7 +89,7 @@ The only file Agent Hub leaves on a server is the hook token (`~/.agent-hub/hook
 - Agent Hub never answers folder-trust prompts on its own and never touches your agent credentials.
 
 ## Updating
-Agent Hub checks GitHub on start and every 6 hours. When there are new commits, a banner at the top of the sidebar lists them; **Update & restart** fast-forwards the install (`git pull --ff-only`), runs `npm install` only if dependencies changed, and relaunches. Server sessions keep running in tmux and reattach after the restart. If you edited files in the install folder, the update waits until you commit or stash them. The ⟳ button in the sidebar footer checks right away.
+Agent Hub checks GitHub on start and every 6 hours. When there are new commits, a banner at the top of the sidebar lists them. **Install update** fast-forwards the install (`git pull --ff-only`) and runs `npm install` only if dependencies changed, while the app keeps running; the new version applies the next time you open Agent Hub, or right away with **Restart now**. Server sessions keep running in tmux across restarts. If you edited files in the install folder, the update waits until you commit or stash them. The ⟳ button in the sidebar footer checks right away.
 
 Manual update: `git pull && npm install`.
 
