@@ -415,7 +415,7 @@ function parseMenu(id) {
 }
 
 async function chooseOption(id, idx) {
-  const m = parseMenu(id); if (!m) return;
+  const m = parseMenu(id); if (!m || !(idx >= 0 && idx < m.opts.length)) return;   // never press keys for an option that is not on screen
   const delta = idx - m.cur;
   const key = delta > 0 ? '\x1b[B' : '\x1b[A';
   for (let i = 0; i < Math.abs(delta); i++) { window.hub.write(id, key); await new Promise(r => setTimeout(r, 70)); }

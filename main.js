@@ -10,6 +10,7 @@ const pty = require('node-pty');
 const createCollab = require('./collab');
 const createUsage = require('./usage');
 const createUpdater = require('./updater');
+const createMobile = require('./mobile');
 
 const HOOK_PORT = Number(process.env.AGENT_HUB_PORT || 47777);
 const SHELL = process.env.SHELL || '/bin/zsh';
@@ -571,6 +572,17 @@ ipcMain.handle('remote:kill', (_e, { host, pid }) => new Promise(res => {
 }));
 ipcMain.handle('ssh:os', (_e, alias) => detectOs(alias));
 
+// ---------- phone inbox ----------
+let mobile = null;
+ipcMain.handle('mobile:status', async () => {
+  const st = mobile.status();
+  const QR = require('qrcode');
+  for (const u of st.urls) u.qr = await QR.toDataURL(u.url, { margin: 1, width: 220, color: { dark: '#10141b', light: '#e7eaf0' } });
+  return st;
+});
+ipcMain.handle('mobile:set', (_e, on) => { mobile.set(on); return true; });
+ipcMain.handle('mobile:reset', () => { mobile.reset(); return true; });
+
 // ---------- git workflow (local folders) ----------
 const expand = p => String(p || '').replace(/^~(?=\/|$)/, os.homedir());
 ipcMain.handle('git:info', (_e, cwd) => GitFlow.info(expand(cwd)));
@@ -672,6 +684,11 @@ app.whenReady().then(() => {
   });
   usage = createUsage({ shell: SHELL, ctl: CTL, rpath: RPATH });
   updater = createUpdater({ dir: __dirname, shell: SHELL });
+  mobile = createMobile({
+    port: Number(process.env.AGENT_HUB_MOBILE_PORT || HOOK_PORT + 1), dataDir: app.getPath('userData'), lang: () => LANG,
+    getState: () => win ? win.webContents.executeJavaScript('mobileState()') : Promise.resolve(null),
+    answer: msg => win ? win.webContents.executeJavaScript(`mobileAnswer(${JSON.stringify(msg)})`) : Promise.resolve(),
+  });
   if (!process.env.AGENT_HUB_NO_UPDATE_CHECK) {
     setTimeout(checkForUpdate, 8000);
     setInterval(checkForUpdate, 6 * 3600 * 1000).unref?.();
@@ -683,5 +700,6 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => {
   for (const id of [...ptys.keys()]) stopPty(id);
   collab?.dispose();
+  mobile?.close();
   app.quit();
 });

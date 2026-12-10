@@ -52,6 +52,14 @@ npm start
 - **Group chat** — everyone replies in turn; `@Name` hands the turn to a specific agent
 - Only the builder can edit files, and only when "Allow edits" is on (it may also run test runners like `pytest`, `npm test`, `go test`); everyone else is read-only. Stop button, per-message cost, inbox card when done
 
+**Git workflow** (local sessions and build-loop rooms)
+- Start a task in its own **worktree** (`hub/<name>` branch in `<repo>.worktrees/`), so several agents can work on one repository at once.
+- **Changes** (⎇ on the tile, or "Review changes" on a finished card): files with +/- counts, a coloured diff of everything the task changed against its base branch, then **Commit**, **Push** and **Create pull request** (`gh pr create --fill`).
+
+**Phone inbox**
+- Off by default. Turn it on under *Phone inbox* and scan the QR code: your phone's browser shows the same cards and can pick an option, press Enter/Esc, or type a reply.
+- Reachable on the same Wi-Fi or over Tailscale. Access needs the pairing link (a random 128-bit token); "Make a new link" revokes the old one. Plain HTTP, so use a network you trust or the Tailscale link.
+
 **Usage left**
 - Reads Claude Code `/usage` and Codex `/status` in a hidden terminal and `agy usage` directly — no tokens spent, no credentials touched
 - Refreshes every 15 minutes; includes remote accounts used by your sessions and rooms
@@ -118,6 +126,8 @@ Each terminal agent is understood through `lib/screen.js` (pure functions shared
 | `main.js` | ptys, SSH, hook server, state tracking, notifications |
 | `collab.js` | room engine (adapters + orchestrators) |
 | `usage.js` | usage-limit probes |
+| `lib/gitflow.js` | worktrees, diff, commit, push, PR |
+| `mobile.js` | phone inbox server |
 | `lib/screen.js` | menu / prompt / usage-screen parsing (tested) |
 | `renderer.js` / `rooms.js` / `usage-ui.js` | UI |
 | `i18n.js` | translations |
