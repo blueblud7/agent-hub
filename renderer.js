@@ -590,7 +590,7 @@ function syncDialog() {
     if (c.contains('term')) show = kind !== 'web';
     if (c.contains('ssh')) show = kind === 'ssh';
     if (c.contains('web')) show = kind === 'web';
-    if (c.contains('localonly')) show = kind === 'local' && !editingId;
+    if (c.contains('localonly')) show = kind === 'local' && !(editingId && sessions.find(x => x.id === editingId)?.kind === 'local');
     if (c.contains('custom')) show = kind !== 'web' && agent === 'custom';
     if (c.contains('ollama')) show = kind !== 'web' && agent === 'ollama';
     if (c.contains('url')) show = kind === 'web' && preset === 'custom';
@@ -621,7 +621,6 @@ function openDialog(existing) {
   form.tmux.checked = SETTINGS.tmuxDefault; form.worktree.checked = SETTINGS.worktreeDefault;
   editingId = existing?.id || null;
   kind = existing?.kind || 'local';
-  form.querySelectorAll('#kind-seg button').forEach(b => (b.disabled = !!existing && b.dataset.kind !== kind));
   setLabel($('#dlg-title'), existing ? 'Edit session' : 'New session');
   setLabel($('#dlg-ok'), existing ? 'Save' : 'Add');
   if (existing) {
@@ -674,6 +673,20 @@ dlg.addEventListener('close', () => {
 const LAUNCH_KEYS = ['agent', 'command', 'cwd', 'host', 'tmux', 'model', 'url'];
 function applyEdit(old, n) {
   if (!old) return;
+  if (old.kind !== n.kind) {
+    // Local ↔ SSH ↔ Web: the tile itself changes (terminal or web view), so rebuild it in place.
+    if (isTerm(old)) window.hub.stop(old.id);
+    const v = views.get(old.id), next = v?.tile.nextSibling;
+    v?.term?.dispose(); v?.tile.remove();
+    views.delete(old.id); status.delete(old.id); inbox.delete(old.id);
+    for (const k of Object.keys(old)) if (k !== 'id') delete old[k];
+    Object.assign(old, n, { id: old.id });
+    persist();
+    createTile(old, { autostart: true });
+    if (next) $('#tiles').insertBefore(views.get(old.id).tile, next);
+    applyLayout(); render();
+    return;
+  }
   // a server session's tmux name used to follow its name: pin it so a rename keeps reattaching to the same tmux
   if (old.kind === 'ssh' && !old.tmuxName && !old.attach) old.tmuxName = 'hub-' + slugify(old);
   const launchChanged = LAUNCH_KEYS.some(k => (old[k] ?? '') !== (n[k] ?? ''));
