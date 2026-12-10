@@ -14,6 +14,7 @@ async function openSettings() {
   $('#set-tmux').checked = SETTINGS.tmuxDefault;
   $('#set-worktree').checked = SETTINGS.worktreeDefault;
   $('#set-autoupdate').checked = SETTINGS.autoUpdateCheck;
+  $('#set-appearance').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === SETTINGS.appearance));
   $('#set-autostart').checked = SETTINGS.autoStart;
   $('#set-resume').checked = SETTINGS.resumeLocal;
   $('#font-val').textContent = SETTINGS.fontSize;
@@ -39,3 +40,8 @@ $('#set-keys').onclick = () => { $('#settings').close(); showShortcuts(); };
 $('#set-about').onclick = () => { $('#settings').close(); showAbout(); };
 window.hub.on('show:settings', openSettings);
 window.addEventListener('keydown', e => { if (e.metaKey && e.key === ',') { e.preventDefault(); openSettings(); } }, true);
+
+$('#set-appearance').querySelectorAll('button').forEach(b => b.onclick = async () => {
+  await setSetting('appearance', b.dataset.v);
+  $('#set-appearance').querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+});

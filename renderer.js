@@ -30,7 +30,16 @@ const THEMES = {
   mono:      { label: 'Mono',       accent: '#a0a4ab', term: { ...ANSI_DARK, background: '#000000', foreground: '#c0c0c0', cursor: '#ffffff', selectionBackground: '#ffffff33' } },
 };
 const AGENT_THEME = { claude: 'claude', codex: 'codex', agy: 'agy', ollama: 'ollama', shell: 'ocean', custom: 'mono' };
-const themeOf = s => THEMES[s.theme] || THEMES[AGENT_THEME[s.agent]] || THEMES.ocean;
+// In light mode a session without a theme of its own gets a light terminal in its agent's color.
+const LIGHT_MQ = window.matchMedia('(prefers-color-scheme: light)');
+const themeOf = s => {
+  const base = THEMES[AGENT_THEME[s.agent]] || THEMES.ocean;
+  if (THEMES[s.theme]) return THEMES[s.theme];
+  if (!LIGHT_MQ.matches) return base;
+  const accent = { '#e8e8e8': '#3a4250', '#a0a4ab': '#5c6676', '#8ab4f8': '#2f6fd6' }[base.accent] || base.accent;
+  return { label: base.label, accent, light: true, term: { ...THEMES.paper.term, background: '#fbfaf7', cursor: accent, cursorAccent: '#fbfaf7', selectionBackground: accent + '33' } };
+};
+LIGHT_MQ.addEventListener('change', () => { for (const s of sessions) applyTheme(s); });
 
 // alias for t() where a loop variable named t shadows it
 const tr = (s, v) => t(s, v);
@@ -42,7 +51,7 @@ function detailText(d) {
   return t(d);
 }
 
-const SETTINGS = { fontSize: 12.5, notifications: true, tmuxDefault: true, worktreeDefault: false, autoUpdateCheck: true, autoStart: true, resumeLocal: true };
+const SETTINGS = { fontSize: 12.5, notifications: true, tmuxDefault: true, worktreeDefault: false, autoUpdateCheck: true, autoStart: true, resumeLocal: true, appearance: 'system' };
 let sessions = [];
 let hosts = [];          // [{ alias, hostname, user }]
 const hostOf = alias => hosts.find(h => h.alias === alias);

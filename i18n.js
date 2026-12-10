@@ -265,6 +265,7 @@ const I18N = {
     'Change the address of {n} in ~/.ssh/config from {a} to {b}?': '~/.ssh/config 에서 {n}의 주소를 {a} → {b} 로 바꿀까요?',
     'When the app opens': '앱을 열 때', 'Start sessions automatically': '세션 자동 시작', 'Server sessions reattach to tmux where they left off.': '서버 세션은 tmux에 다시 붙어 하던 곳에서 이어져요.',
     'Continue the last local conversation': '로컬 대화 이어서 열기', 'Claude Code on this Mac reopens its most recent conversation in that folder.': '이 Mac의 Claude Code가 그 폴더의 마지막 대화를 다시 열어요.',
+    'Appearance': '화면 모드', 'System': '시스템', 'Light': '라이트', 'Dark': '다크',
     // ollama
     'Model': '모델',
     'Models': '모델',

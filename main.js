@@ -1,6 +1,6 @@
 // Agent Hub — main process
 // Runs local/SSH terminals (pty) and tracks their state through Claude Code hooks plus output heuristics.
-const { app, BrowserWindow, ipcMain, Notification, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, Menu, shell, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -592,15 +592,21 @@ function stopPty(id) {
 
 // ---------- IPC ----------
 // ---------- settings ----------
-const SETTING_DEFAULTS = { fontSize: 12.5, notifications: true, tmuxDefault: true, worktreeDefault: false, autoUpdateCheck: true, autoStart: true, resumeLocal: true };
+const SETTING_DEFAULTS = { fontSize: 12.5, notifications: true, tmuxDefault: true, worktreeDefault: false, autoUpdateCheck: true, autoStart: true, resumeLocal: true, appearance: 'system' };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = null;
 function getSettings() {
   if (!settings) { settings = { ...SETTING_DEFAULTS }; try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); } catch {} }
   return settings;
 }
+// 'system' follows macOS; the page reads it through prefers-color-scheme.
+function applyAppearance(v) {
+  nativeTheme.themeSource = ['light', 'dark'].includes(v) ? v : 'system';
+  if (win && !win.isDestroyed()) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#0f131a' : '#f3f4f6');
+}
 ipcMain.handle('settings:set', (_e, { key, value }) => {
   if (!(key in SETTING_DEFAULTS) || typeof value !== typeof SETTING_DEFAULTS[key]) return false;
+  if (key === 'appearance') { if (!['system', 'light', 'dark'].includes(value)) return false; applyAppearance(value); }
   getSettings()[key] = value;
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
   fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
@@ -720,9 +726,10 @@ ipcMain.handle('hook-snippet', () => JSON.stringify(hookSettings, null, 2));
 
 // ---------- app ----------
 function createWindow() {
+  applyAppearance(getSettings().appearance);
   win = new BrowserWindow({
     width: 1500, height: 950, minWidth: 900, minHeight: 600,
-    title: 'Agent Hub', backgroundColor: '#0e1014',
+    title: 'Agent Hub', backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f131a' : '#f3f4f6',
     titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 },
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), webviewTag: true, contextIsolation: true },
