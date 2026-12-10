@@ -173,11 +173,12 @@ function metaLabel(s) {
   if (s.kind === 'web') return t('Web') + ' · ' + new URL(s.url).host;
   if (s.kind === 'room') return roomMeta(s);
   const h = hostOf(s.host);
-  const where = s.kind === 'ssh' ? `${h ? h.user + '@' + shortHost(h.hostname) : s.host}${s.attach ? ' · tmux:' + s.attach : s.tmux ? ' · tmux' : ''}` : 'local';
+  const where = s.kind === 'ssh' ? `${h ? h.user + '@' + shortHost(h.hostname) : s.host}${s.os === 'windows' ? ' · Windows' : s.attach ? ' · tmux:' + s.attach : s.tmux ? ' · tmux' : ''}` : 'local';
   return `${AGENT_LABEL[s.agent] || s.agent}${s.model ? ' ' + s.model : ''}${s.resume ? ' ↻' : ''} · ${where}${s.cwd ? ' · ' + s.cwd : ''}`;
 }
 function startHint(s) {
   if (s.kind !== 'ssh') return t('Run {a}', { a: AGENT_LABEL[s.agent] });
+  if (s.os === 'windows') return `ssh ${s.host}` + t(' → PowerShell (Windows, no tmux)');
   return `ssh ${s.host}` + (s.attach ? t(' → attach to tmux session "{n}"', { n: s.attach }) : s.tmux ? t(' → run in tmux / reattach') : '');
 }
 
@@ -670,6 +671,12 @@ function applyEdit(old, n) {
 }
 
 function addSession(s) {
+  if (s.kind === 'ssh' && !s.os) window.hub.sshOs(s.host).then(os => {
+    if (os !== 'windows') return;
+    s.os = 'windows'; persist();
+    const v = views.get(s.id);
+    if (v) { v.tile.querySelector('.t-meta').textContent = metaLabel(s); if (v.overlay) v.overlay.querySelector('.ov-sub').textContent = startHint(s); }
+  });
   sessions.push(s);
   persist();
   createTile(s, { autostart: true });
@@ -695,6 +702,21 @@ function openDiscovery(preHost) {
   if (preHost) probe(preHost);
 }
 $('#disc-btn').onclick = () => openDiscovery();
+
+// ---------- key setup / password login (open a local terminal; the user types the password there) ----------
+async function openKeySetup(alias, hostname) {
+  const command = await window.hub.sshKeySetup(alias);
+  if (!command) return;
+  addSession({ id: uid(), kind: 'local', agent: 'custom', name: `key setup · ${alias}`,
+    command: `${command} && echo && echo ${JSON.stringify(t('✅ Key login is set up. Go back to Discover servers and pick {h}.', { h: hostname }))}` });
+  disc.close();
+}
+async function openPasswordLogin(alias) {
+  const command = await window.hub.sshPasswordLogin(alias);
+  if (!command) return;
+  addSession({ id: uid(), kind: 'local', agent: 'custom', name: `login · ${alias}`, command });
+  disc.close();
+}
 
 // ---------- add a server ----------
 const srvVals = () => Object.fromEntries([...document.querySelectorAll('#srv-form [data-k]')].map(i => [i.dataset.k, i.value.trim()]));
@@ -731,12 +753,10 @@ $('#srv-save').onclick = async () => {
   const why = { auth: t('Key login is not set up on this server yet.'), hostkey: t('The server’s host key changed. Check it before connecting (this can mean someone is intercepting).'), network: t('Could not reach the server.') }[test.reason] || t('Connection failed: {e}', { e: test.error });
   box.innerHTML = `<div class="srv-result"><b>${esc(r.alias)}</b> <span class="muted">${esc(added.user)}@${esc(added.hostname)}</span><div class="err">${esc(why)}</div><div class="muted small">${esc(test.error || '')}</div>
     ${test.reason === 'auth' ? `<button class="primary sm" id="srv-keysetup">${esc(t('Set up key login'))}</button> <span class="muted small">${esc(t('Opens a terminal running ssh-copy-id; you type the server password there once.'))}</span>` : ''}
+    ${test.reason === 'auth' ? `<button class="sm" id="srv-pwlogin">${esc(t('Log in with password'))}</button>` : ''}
     <button class="sm" id="srv-retest">${esc(t('Test again'))}</button></div>`;
-  $('#srv-keysetup')?.addEventListener('click', () => {
-    addSession({ id: uid(), kind: 'local', agent: 'custom', name: `key setup · ${r.alias}`,
-      command: `ls ~/.ssh/id_*.pub >/dev/null 2>&1 || ssh-keygen -t ed25519; ssh-copy-id ${r.alias} && echo && echo "✅ Key login is set up. Go back to Discover servers and pick ${added.hostname}."` });
-    disc.close();
-  });
+  $('#srv-keysetup')?.addEventListener('click', () => openKeySetup(r.alias, added.hostname));
+  $('#srv-pwlogin')?.addEventListener('click', () => openPasswordLogin(r.alias));
   $('#srv-retest').onclick = async () => { const x = await window.hub.sshTest(r.alias); if (x.ok) probe(added.hostname); else $('#srv-retest').textContent = t('Still failing: {e}', { e: x.error }).slice(0, 80); };
 };
 $('#disc-close').onclick = () => disc.close();
@@ -749,10 +769,23 @@ async function probe(hn) {
   box.innerHTML = '';
   for (const r of results) {
     const sec = el('section', 'acct');
-    const tools = r.ok ? ['claude', 'codex', 'agy', 'ollama'].map(a => `<span class="tool ${r.has?.[a] ? 'on' : ''}">${a}</span>`).join('') + `<span class="tool ${r.hasTmux ? 'on' : ''}">tmux</span>` : '';
+    const tools = r.ok ? (r.os === 'windows' ? '<span class="tool on">windows</span>' : '') + ['claude', 'codex', 'agy', 'ollama'].map(a => `<span class="tool ${r.has?.[a] ? 'on' : ''}">${a}</span>`).join('') + `<span class="tool ${r.hasTmux ? 'on' : ''}">tmux</span>` : '';
     sec.innerHTML = `<div class="acct-head"><b>${esc(r.alias)}</b><span class="muted">${esc(r.user || '')}@${esc(hn)}</span>${tools}<span class="spacer"></span>
       ${r.ok ? `<span class="new-btns">${t('New:')} ${['claude', 'codex', 'agy', 'shell'].filter(a => a === 'shell' || r.has?.[a]).map(a => `<button type="button" data-new="${a}">${AGENT_LABEL[a]}</button>`).join('')}</span>` : ''}</div>`;
-    if (!r.ok) sec.appendChild(el('div', 'err', esc(t('Connection failed: {e}', { e: r.error }))));
+    if (!r.ok) {
+      const err = el('div', 'err', esc(t('Connection failed: {e}', { e: r.error })));
+      if (SshConfig.classifyError(r.error) === 'auth') {
+        const btns = el('div', 'acct-fix');
+        btns.innerHTML = `<button class="primary sm">${esc(t('Set up key login'))}</button><button class="sm">${esc(t('Log in with password'))}</button>
+          <span class="muted small">${esc(t('Both open a terminal where you type the server password once. Agent Hub never sees or stores it.'))}</span>`;
+        const [kb, pb] = btns.querySelectorAll('button');
+        kb.onclick = () => openKeySetup(r.alias, hn);
+        pb.onclick = () => openPasswordLogin(r.alias);
+        err.appendChild(btns);
+      }
+      sec.appendChild(err);
+    }
+    if (r.ok && r.os === 'windows') sec.appendChild(el('div', 'muted small win-note', esc(t('Windows server: sessions run in PowerShell without tmux, so they end when Agent Hub closes. Server-side usage and room participants (except Ollama) are not supported yet.'))));
     const rows = el('div', 'rows');
     for (const t of r.tmux) {
       const open = sessions.some(s => s.kind === 'ssh' && s.host === r.alias && (s.attach === t.name || (s.tmuxName || 'hub-' + slugify(s)) === t.name));
@@ -815,7 +848,7 @@ async function probe(hn) {
     sec.appendChild(rows);
     sec.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
       const agent = b.dataset.new;
-      addSession({ id: uid(), kind: 'ssh', host: r.alias, agent, tmux: !!r.hasTmux, name: `${AGENT_LABEL[agent]} · ${r.alias}` });
+      addSession({ id: uid(), kind: 'ssh', host: r.alias, agent, tmux: !!r.hasTmux, os: r.os === 'windows' ? 'windows' : undefined, name: `${AGENT_LABEL[agent]} · ${r.alias}` });
       disc.close();
     });
     box.appendChild(sec);

@@ -80,6 +80,11 @@ The only file Agent Hub leaves on a server is the hook token (`~/.agent-hub/hook
 [your Mac] Agent Hub ──ssh──┘
 ```
 
+## Windows servers
+Agent Hub recognizes OpenSSH for Windows from its SSH banner (no login needed) and switches to PowerShell: sessions, server discovery, hook setup and "Resume here"-style process stop all work, but Windows has no tmux, so a Windows session ends when Agent Hub closes. **Set up key login** puts your key where Windows expects it (`C:\ProgramData\ssh\administrators_authorized_keys` for administrators, `~\.ssh\authorized_keys` otherwise). Server-side usage and room participants other than Ollama are Unix-only for now. *Tested against the command generation and a real Windows banner; not yet run end-to-end on a Windows server — reports welcome.*
+
+Password-only accounts: **Log in with password** opens a terminal for a one-time `ssh` login and keeps that connection for 4 hours, so scans and usage can reuse it. Agent Hub never sees or stores the password.
+
 ## Security
 - The hook server listens on `127.0.0.1` only and rejects requests without a per-profile token.
 - Each place gets its own token, derived from a per-profile secret: one for this machine and one per ssh host. A token only authenticates hooks for sessions running in that place, so an account on one server can't forge events for sessions elsewhere.

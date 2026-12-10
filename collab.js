@@ -18,7 +18,7 @@ const os = require('os');
 const EMBED = /embed|bge-|minilm/i;
 const MAX_TRANSCRIPT = 14000;
 
-module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rpath, dataDir }) {
+module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rpath, dataDir, detectOs = async () => 'posix' }) {
   const rooms = new Map();         // id -> room
   const tunnels = new Map();       // ssh alias -> { proc, base }
   const bins = {};                 // resolved local binaries
@@ -277,6 +277,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
     try {
       const ask = ADAPTERS[p.kind];
       if (!ask) throw new Error(`no headless adapter for ${p.kind}`);
+      if (p.host && p.kind !== 'ollama' && await detectOs(p.host) === 'windows') throw new Error('Windows servers can join rooms only with Ollama for now');
       const r = await ask(p, systemPrompt(room, p), prompt, h, room);
       Object.assign(msg, { text: r.text, cost: r.cost, status: 'done' });
       room.cost += r.cost || 0;

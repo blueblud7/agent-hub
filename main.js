@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const http = require('http');
+const net = require('net');
 const pty = require('node-pty');
 const createCollab = require('./collab');
 const createUsage = require('./usage');
@@ -30,6 +31,7 @@ function saveSessions(list) {
 // ---------- ~/.ssh/config hosts ----------
 // [{ alias, hostname, user }] — like ssh, the first block for an alias wins
 const SshConfig = require('./lib/sshconfig');
+const WinSsh = require('./lib/winssh');
 // AGENT_HUB_SSH_CONFIG points a test instance at another config file (passed to ssh with -F).
 const SSH_CONFIG = process.env.AGENT_HUB_SSH_CONFIG || path.join(os.homedir(), '.ssh', 'config');
 const SSH_F = process.env.AGENT_HUB_SSH_CONFIG ? ['-F', SSH_CONFIG] : [];
@@ -95,8 +97,50 @@ function tokenOk(got, scope) {
 }
 // Copy the header file to a server over stdin (never on the command line). Key auth only; if it
 // fails the session still works, it just falls back to screen heuristics.
-function installRemoteHeader(host) {
-  if (!validHost(host)) return Promise.resolve(false);
+// ---------- server OS ----------
+// Windows OpenSSH announces itself in the banner ("SSH-2.0-OpenSSH_for_Windows_9.5"), which the
+// server sends before any login, so we can tell without a key. `ssh -G` resolves the alias.
+const osCache = new Map();
+function detectOs(alias) {
+  if (osCache.has(alias)) return osCache.get(alias);
+  const job = new Promise(res => {
+    if (!validHost(alias)) return res('posix');
+    require('child_process').execFile('ssh', [...SSH_F, '-G', '--', alias], { timeout: 5000 }, (err, out) => {
+      const cfg = Object.fromEntries(String(out || '').split('\n').map(l => l.trim().split(/\s+/)).filter(x => x.length >= 2).map(([k, ...v]) => [k, v.join(' ')]));
+      const sock = net.connect({ host: cfg.hostname || alias, port: Number(cfg.port) || 22, timeout: 4000 });
+      let buf = '';
+      const done = v => { try { sock.destroy(); } catch {} res(v); };
+      sock.on('data', d => { buf += d; if (buf.includes('\n')) done(WinSsh.isWindowsBanner(buf.split('\n')[0]) ? 'windows' : 'posix'); });
+      sock.on('timeout', () => done('posix'));
+      sock.on('error', () => done('posix'));
+    });
+  });
+  osCache.set(alias, job);
+  job.then(v => { if (v === 'posix') setTimeout(() => osCache.delete(alias), 10 * 60 * 1000); });
+  return job;
+}
+
+// Run a non-interactive script on a server: `sh -s` on Unix, a PowerShell stdin loader on Windows.
+function remoteScript(host, os, script, { timeout = 15000 } = {}) {
+  return new Promise(resolve => {
+    const { spawn } = require('child_process');
+    const p = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=6', ...CTL, '--', host, os === 'windows' ? WinSsh.stdinLoader() : 'sh -s'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    const t = setTimeout(() => { try { p.kill(); } catch {} }, timeout);
+    p.stdout.on('data', d => (out += d));
+    p.stderr.on('data', d => (err += d));
+    p.on('error', e => { clearTimeout(t); resolve({ code: -1, out, err: String(e.message) }); });
+    p.on('close', code => { clearTimeout(t); resolve({ code, out: out.replace(/\r/g, ''), err }); });
+    p.stdin.end(script);
+  });
+}
+
+async function installRemoteHeader(host) {
+  if (!validHost(host)) return false;
+  if (await detectOs(host) === 'windows') {
+    const r = await remoteScript(host, 'windows', WinSsh.setupScript({ port: HOOK_PORT, header: headerLine(host), hooksJson: JSON.stringify(hookSettings) }));
+    return r.code === 0 && r.out.includes('ok');
+  }
   return new Promise(res => {
     const { spawn } = require('child_process');
     const p = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=6', ...CTL, '--', host,
@@ -149,15 +193,22 @@ const sqPath = p => /^~(\/|$)/.test(p) ? `"$HOME"${p.length > 1 ? sq(p.slice(1))
 const validHost = h => /^[A-Za-z0-9_][A-Za-z0-9_.@:%\[\]-]*$/.test(String(h || ''));
 
 // Connection sharing: authenticate once, later sessions and scans to the same host connect instantly
-const CTL = [...SSH_F, '-o', 'ControlMaster=auto', '-o', 'ControlPath=~/.ssh/agenthub-%C', '-o', 'ControlPersist=10m'];
+const CTL_PATH = 'ControlPath=~/.ssh/agenthub-%C';
+const CTL = [...SSH_F, '-o', 'ControlMaster=auto', '-o', CTL_PATH, '-o', 'ControlPersist=10m'];
 // Non-interactive remote shells often miss ~/.local/bin etc. in PATH
 const RPATH = 'export PATH=$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/bin:/usr/local/bin:$PATH';
 
 // Remote: ssh -t with a reverse forward (-R) so hooks on the server reach the hub on this machine.
 // The remote command is built with sq()/sqPath() and then quoted once more for the local shell,
 // so folder names, session names or tmux names can never break out of either shell.
-function sshLine(s) {
+function sshLine(s, os = 'posix') {
   if (!validHost(s.host)) throw new Error(`invalid ssh host: ${s.host}`);
+  if (os === 'windows') {
+    // PowerShell, no tmux (Windows has none): the session ends when the connection does.
+    const remote = WinSsh.psInteractive(WinSsh.sessionScript({ id: s.id, port: HOOK_PORT, cwd: s.cwd, agent: s.agent, model: s.model, command: s.command, resume: s.resume }));
+    const opts = ['-t', '-o', 'ServerAliveInterval=30', ...CTL, '-R', `${HOOK_PORT}:127.0.0.1:${HOOK_PORT}`].join(' ');
+    return `ssh ${opts} -- ${sq(s.host)} ${sq(remote)}`;
+  }
   const env = `export AGENT_HUB_SESSION=${sq(s.id)} AGENT_HUB_PORT=${HOOK_PORT}`;
   const cd = s.cwd ? `cd ${sqPath(s.cwd)} 2>/dev/null; ` : '';
   let remote;
@@ -230,30 +281,21 @@ for cwd in sorted(cwds):
 PYEOF
 `;
 
-function probeAlias(alias) {
-  return new Promise(resolve => {
-    const { spawn } = require('child_process');
-    const p = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=6', ...CTL, alias, 'sh -s'], { stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = '', err = '';
-    const t = setTimeout(() => p.kill(), 15000);
-    p.stdout.on('data', d => (out += d));
-    p.stderr.on('data', d => (err += d));
-    p.on('close', code => {
-      clearTimeout(t);
-      const r = { alias, ok: code === 0 || out.includes('@INFO'), error: '', tmux: [], procs: [] };
-      if (!r.ok) r.error = (err.trim().split('\n').pop() || `exit ${code}`).slice(0, 160);
-      for (const line of out.split('\n')) {
-        const f = line.split('|');
-        if (f[0] === '@INFO') Object.assign(r, { user: f[1], host: f[2], hasTmux: !!f[3], has: { claude: !!f[4], codex: !!f[5], agy: !!f[6], ollama: !!f[8] }, hasCurl: !!f[7], ollamaModels: [] });
-        if (f[0] === '@OL') r.ollamaModels = f[1].split(',').filter(Boolean);
-        if (f[0] === '@R') (r.convos ||= []).push({ cwd: f[1], id: f[2], mtime: Number(f[3]) * 1000, title: f.slice(4).join('|') });
-        if (f[0] === '@S') r.tmux.push({ name: f[1], attached: Number(f[2]), cmd: f[3], cwd: f[4], activity: Number(f[5]) });
-        if (f[0] === '@P') r.procs.push({ pid: f[1], tty: f[2], etime: f[3], inTmux: f[4] === '1', cwd: f[5], args: f.slice(6).join('|') });
-      }
-      resolve(r);
-    });
-    p.stdin.end(PROBE);
-  });
+async function probeAlias(alias) {
+  const os = await detectOs(alias);
+  const res = await remoteScript(alias, os, os === 'windows' ? WinSsh.probeScript() : PROBE);
+  const out = res.out;
+  const r = { alias, os, ok: res.code === 0 || out.includes('@INFO'), error: '', tmux: [], procs: [] };
+  if (!r.ok) r.error = (res.err.trim().split('\n').pop() || `exit ${res.code}`).slice(0, 160);
+  for (const line of out.split('\n')) {
+    const f = line.split('|');
+    if (f[0] === '@INFO') Object.assign(r, { user: f[1], host: f[2], hasTmux: !!f[3], has: { claude: !!f[4], codex: !!f[5], agy: !!f[6], ollama: !!f[8] }, hasCurl: !!f[7], ollamaModels: [] });
+    if (f[0] === '@OL') r.ollamaModels = (f[1] || '').split(',').filter(Boolean);
+    if (f[0] === '@R') (r.convos ||= []).push({ cwd: f[1], id: f[2], mtime: Number(f[3]) * 1000, title: f.slice(4).join('|') });
+    if (f[0] === '@S') r.tmux.push({ name: f[1], attached: Number(f[2]), cmd: f[3], cwd: f[4], activity: Number(f[5]) });
+    if (f[0] === '@P') r.procs.push({ pid: f[1], tty: f[2], etime: f[3], inTmux: f[4] === '1', cwd: f[5], args: f.slice(6).join('|') });
+  }
+  return r;
 }
 
 // ---------- state ----------
@@ -380,7 +422,10 @@ function buildMenu() {
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
-ipcMain.handle('usage:probe', (_e, targets) => Promise.all(targets.map(tg => usage.probe(tg))));
+ipcMain.handle('usage:probe', (_e, targets) => Promise.all(targets.map(async tg =>
+  tg.host && await detectOs(tg.host) === 'windows'
+    ? { key: `${tg.kind}@${tg.host}`, kind: tg.kind, host: tg.host, ok: false, error: 'not supported on Windows servers yet' }
+    : usage.probe(tg))));
 
 function notify(id, title, body) {
   if (!Notification.isSupported()) return;
@@ -459,7 +504,9 @@ const startGen = new Map();   // id -> generation; a newer start/stop cancels a 
 async function startPty(s, cols, rows) {
   stopPty(s.id);
   const gen = startGen.get(s.id);
+  let remoteOs = 'posix';
   if (s.kind === 'ssh') {
+    remoteOs = await detectOs(s.host);
     await installRemoteHeader(s.host);
     if (startGen.get(s.id) !== gen) return;   // stopped or restarted while we were connecting
   }
@@ -467,7 +514,7 @@ async function startPty(s, cols, rows) {
   // Run the command with -c instead of typing it: typed input is cut at macOS's 1024-byte canonical
   // limit. Drop into a shell afterwards. (-i keeps .zshrc functions such as claude/codex wrappers.)
   let line;
-  try { line = s.kind === 'ssh' ? sshLine(s) : agentCommand(s, false); }
+  try { line = s.kind === 'ssh' ? sshLine(s, remoteOs) : agentCommand(s, false); }
   catch (e) { win?.webContents.send('status', { id: s.id, state: 'exited', detail: String(e.message || e) }); return; }
   const args = line ? ['-l', '-i', '-c', `${line}; exec ${SHELL} -l -i`] : ['-l', '-i'];
   const p = pty.spawn(SHELL, args, {
@@ -514,8 +561,26 @@ ipcMain.handle('init', () => ({ sessions: loadSessions(), hosts: sshHosts(), por
 // Stop a process the user chose in server discovery (their own account; pid must be numeric).
 ipcMain.handle('remote:kill', (_e, { host, pid }) => new Promise(res => {
   if (!validHost(host) || !/^\d+$/.test(String(pid))) return res(false);
-  require('child_process').execFile('ssh', ['-o', 'BatchMode=yes', ...CTL, '--', host, `kill ${pid}`], { timeout: 10000 }, err => res(!err));
+  detectOs(host).then(os => os === 'windows'
+    ? remoteScript(host, 'windows', `Stop-Process -Id ${Number(pid)} -ErrorAction Stop; 'ok'`).then(r => res(r.out.includes('ok')))
+    : require('child_process').execFile('ssh', ['-o', 'BatchMode=yes', ...CTL, '--', host, `kill ${pid}`], { timeout: 10000 }, err => res(!err)));
 }));
+ipcMain.handle('ssh:os', (_e, alias) => detectOs(alias));
+// Command for a local terminal that installs this Mac's public key on a server (the user types the password there).
+ipcMain.handle('ssh:keysetup', async (_e, alias) => {
+  if (!validHost(alias)) return null;
+  const remoteOs = await detectOs(alias);
+  if (remoteOs !== 'windows') return `ls ~/.ssh/id_*.pub >/dev/null 2>&1 || ssh-keygen -t ed25519; ssh-copy-id ${sq(alias)}`;
+  const ids = await new Promise(r => require('child_process').execFile('ssh', [...SSH_F, '-G', '--', alias], { timeout: 5000 }, (e, out) =>
+    r(String(out || '').split('\n').filter(l => l.startsWith('identityfile ')).map(l => l.slice(13).trim().replace(/^~/, os.homedir())))));
+  const pub = [...ids, ...['id_ed25519', 'id_ecdsa', 'id_rsa'].map(n => path.join(os.homedir(), '.ssh', n))].map(f => f + '.pub').find(f => fs.existsSync(f));
+  if (!pub) return `ssh-keygen -t ed25519 && echo && echo "Key created. Press 'Set up key login' again."`;
+  return `ssh -t ${CTL.join(' ')} -- ${sq(alias)} ${sq(WinSsh.ps(WinSsh.keyInstallScript(fs.readFileSync(pub, 'utf8'))))}`;
+});
+// Log in once with a password; the connection is kept (ControlPersist) so scans and usage can reuse it.
+ipcMain.handle('ssh:passwordlogin', (_e, alias) => validHost(alias)
+  ? `ssh -M ${[...SSH_F, '-o', CTL_PATH, '-o', 'ControlPersist=4h'].join(' ')} -- ${sq(alias)} exit && echo && echo "✅ Connected. Agent Hub can use this connection for 4 hours — go back to Discover servers."`
+  : null);
 ipcMain.handle('ssh:add', (_e, opts) => { try { return addSshHost(opts); } catch (e) { return { ok: false, error: String(e.message || e) }; } });
 ipcMain.handle('ssh:test', (_e, alias) => testSshHost(alias));
 ipcMain.handle('ssh:hosts', () => sshHosts());
@@ -570,7 +635,7 @@ app.whenReady().then(() => {
   collab = createCollab({
     send: (ch, p) => win?.webContents.send(ch, p),
     notify: (id, title, body) => notify(id, title, body),
-    shell: SHELL, ctl: CTL, sshF: SSH_F, rpath: RPATH, dataDir: app.getPath('userData'),
+    shell: SHELL, ctl: CTL, sshF: SSH_F, rpath: RPATH, dataDir: app.getPath('userData'), detectOs,
   });
   usage = createUsage({ shell: SHELL, ctl: CTL, rpath: RPATH });
   updater = createUpdater({ dir: __dirname, shell: SHELL });

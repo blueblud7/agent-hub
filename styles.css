@@ -308,3 +308,6 @@ table.keys td:first-child { width: 42%; white-space: nowrap; }
 table.keys kbd { font-size: 11.5px; padding: 1px 6px; color: var(--text); }
 button.linkish.has-update { color: var(--accent); position: relative; }
 button.linkish.has-update::after { content: ''; position: absolute; top: -1px; right: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.acct-fix { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.acct-fix .muted { flex-basis: 100%; }
+.win-note { padding: 6px 12px 10px; }

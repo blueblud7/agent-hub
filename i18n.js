@@ -206,6 +206,11 @@ const I18N = {
     'Edit room': '룸 편집',
     'Save': '저장',
     'Restart this session now to apply the changes?': '바뀐 설정을 적용하려면 지금 세션을 재시작할까요?',
+    'Log in with password': '비밀번호로 로그인',
+    'Both open a terminal where you type the server password once. Agent Hub never sees or stores it.': '둘 다 터미널이 열리고 거기서 서버 비밀번호를 한 번 입력해요. Agent Hub는 비밀번호를 보거나 저장하지 않아요.',
+    '✅ Key login is set up. Go back to Discover servers and pick {h}.': '✅ 키 로그인 설정 완료. Discover servers 로 돌아가 {h} 를 선택하세요.',
+    'Windows server: sessions run in PowerShell without tmux, so they end when Agent Hub closes. Server-side usage and room participants (except Ollama) are not supported yet.': 'Windows 서버: 세션은 tmux 없이 PowerShell 로 실행돼서 Agent Hub를 닫으면 함께 끝나요. 서버 쪽 한도 표시와 룸 참가(Ollama 제외)는 아직 지원하지 않아요.',
+    ' → PowerShell (Windows, no tmux)': ' → PowerShell (Windows, tmux 없음)',
     // ollama
     'Model': '모델',
     'Models': '모델',
