@@ -287,6 +287,25 @@ window.hub.on('status', ({ id, state, detail }) => {
   if (state === 'waiting') {
     inbox.set(id, { kind: 'waiting', detail, ts: now });
     follow(id);
+  } else if (state === 'idle' && prev === 'working' && views.get(id)?.term) {
+    // A turn that ends with a question in prose ("Should I also…?") needs the user even without a menu.
+    // The answer can reach the screen a moment after the Stop hook, so look a few times.
+    const term = views.get(id).term;
+    const turn = st.workSince;
+    const look = () => term.write('', () => {
+      const cur = status.get(id);
+      if (cur?.state !== 'idle' || cur.workSince !== turn || inbox.get(id)?.detail?.startsWith('❓')) return;
+      const q = Screen.findQuestion(screenLines(term, 80));
+      if (!q) return;
+      const watching = focusedId === id && document.hasFocus() && Date.now() - lastTypedAt < 15000;
+      inbox.set(id, { kind: 'waiting', detail: `❓ ${q}`, ts: Date.now() });
+      if (!watching) { follow(id); window.hub.notify(id, `❓ ${sessions.find(s => s.id === id)?.name || ''}`, q); }
+      render();
+    });
+    [300, 1500, 4000].forEach(ms => setTimeout(look, ms));
+    const meaningful = st.hook || (now - (st.startedAt || 0) > 15000 && now - (st.workSince || now) > 8000);
+    const watching = focusedId === id && document.hasFocus() && now - lastTypedAt < 60000;
+    if (meaningful && !watching) inbox.set(id, { kind: 'done', detail, ts: now });
   } else if (state === 'idle' && prev === 'working') {
     // the first idle after start and short bursts don't count as 'finished'
     const meaningful = st.hook || (now - (st.startedAt || 0) > 15000 && now - (st.workSince || now) > 8000);
@@ -394,7 +413,7 @@ async function chooseOption(id, idx) {
 
 function renderQuick(card, id) {
   const box = card.querySelector('.c-opts'); if (!box) return;
-  if (!views.get(id)?.term) { box.innerHTML = ''; return; }   // room cards only take text replies
+  if (!views.get(id)?.term || inbox.get(id)?.detail?.startsWith('❓')) { box.innerHTML = ''; return; }   // rooms and prose questions: reply box only   // room cards only take text replies
   const m = parseMenu(id);
   const sig = m ? m.opts.join('|') + '#' + m.cur : '';
   if (box.dataset.sig === sig) return;

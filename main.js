@@ -291,6 +291,7 @@ function L(s, vars) {
   if (vars) for (const k in vars) r = r.split('{' + k + '}').join(vars[k]);
   return r;
 }
+ipcMain.on('notify', (_e, { id, title, body }) => notify(id, String(title).slice(0, 120), String(body).slice(0, 240)));
 ipcMain.on('lang', (_e, l) => { LANG = l === 'ko' ? 'ko' : 'en'; });
 
 // ---------- rooms ----------

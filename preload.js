@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('hub', {
   write: (id, data, broadcast = false) => ipcRenderer.send('pty:write', { id, data, broadcast }),
   resize: (id, cols, rows) => ipcRenderer.send('pty:resize', { id, cols, rows }),
   focus: id => ipcRenderer.send('focus', id),
+  notify: (id, title, body) => ipcRenderer.send('notify', { id, title, body }),
   setLang: lang => ipcRenderer.send('lang', lang),
   roomRun: (cfg, text) => ipcRenderer.invoke('room:run', { cfg, text }),
   roomStop: id => ipcRenderer.invoke('room:stop', id),

@@ -102,3 +102,9 @@ test('agy usage TSV (1970 reset dates mean "not applicable")', () => {
   assert.ok(items[0].resets);
   assert.equal(items[2].resets, '');
 });
+
+test('An old prompt echoed in the transcript is not a live menu', () => {
+  const screen = ['❯ Do not use any tools. Reply with exactly one short', '  clarifying question for me (ending with a question', '  mark) about which color I prefer.', '',
+    '⏺ Which color do you prefer?', '', '✻ Worked for 0s · done 9:04 AM', '', '────────────────', '❯ ', '────────────────', '  ⏵⏵ auto mode on'];
+  assert.equal(S.parseMenu(screen), null);
+});
