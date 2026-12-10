@@ -113,6 +113,7 @@
       </div>
 
       <label class="only term"><span data-i18n="Working folder">Working folder</span><input name="cwd" placeholder="~/projects/foo"></label>
+      <label class="check only localonly"><input type="checkbox" name="worktree"> <span data-i18n="Work in a new git worktree (its own branch, so agents on the same repo don't collide)">Work in a new git worktree (its own branch, so agents on the same repo don't collide)</span></label>
       <label class="only term"><span data-i18n="Theme">Theme</span><select name="theme" id="f-theme"></select></label>
 
       <div class="only web">
@@ -169,6 +170,7 @@
         <label class="small-field"><span data-i18n="Rounds">Rounds</span><input name="rounds" type="number" min="1" max="5" value="2"></label>
       </div>
       <label class="only-build"><span data-i18n="Verify command (run by Agent Hub after each build; optional)">Verify command (run by Agent Hub after each build; optional)</span><input name="verify" placeholder="python3 -m pytest -q"></label>
+      <label class="check only-build"><input type="checkbox" name="worktree"> <span data-i18n="Build in a new git worktree (its own branch)">Build in a new git worktree (its own branch)</span></label>
       <label class="check only-build"><input type="checkbox" name="allowEdits"> <span data-i18n="Allow the builder to edit files in the workspace">Allow the builder to edit files in the workspace</span></label>
       <div class="plist-head"><span data-i18n="Participants">Participants</span><span class="spacer"></span><button type="button" class="sm" id="p-add" data-i18n="＋ Add">＋ Add</button></div>
       <div id="plist"></div>
@@ -177,6 +179,22 @@
         <button value="ok" class="primary" id="room-dlg-ok" data-i18n="Create & start">Create &amp; start</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="changes">
+    <div class="disc-head"><h2 data-i18n="Changes">Changes</h2><span class="muted mono" id="chg-branch"></span><span class="spacer"></span><button id="chg-refresh" class="sm" data-i18n="Refresh">Refresh</button><button id="chg-close" class="sm" data-i18n="Close">Close</button></div>
+    <div id="chg-body">
+      <div id="chg-files"></div>
+      <pre id="chg-diff"></pre>
+    </div>
+    <div id="chg-commits" class="muted small"></div>
+    <div class="chg-actions">
+      <input id="chg-msg" data-i18n-ph="Commit message" autocomplete="off">
+      <button id="chg-commit" class="primary sm" data-i18n="Commit">Commit</button>
+      <button id="chg-push" class="sm" data-i18n="Push">Push</button>
+      <button id="chg-pr" class="sm" data-i18n="Create pull request">Create pull request</button>
+    </div>
+    <div id="chg-status" class="muted small"></div>
   </dialog>
 
   <dialog id="accounts">
@@ -224,5 +242,6 @@
   <script src="update-ui.js"></script>
   <script src="about-ui.js"></script>
   <script src="accounts-ui.js"></script>
+  <script src="git-ui.js"></script>
 </body>
 </html>

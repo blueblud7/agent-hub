@@ -56,6 +56,8 @@ let autoFollow = localStorage.getItem('autoFollow') === '1';
 
 const uid = () => Math.random().toString(36).slice(2, 8);
 const persist = () => window.hub.saveSessions(sessions);
+// sessions and rooms with a folder on this machine can show their git changes
+const canReview = s => (s.kind === 'local' || s.kind === 'room') && !!s.cwd;
 const isTerm = s => s.kind === 'local' || s.kind === 'ssh';
 
 // ---------- init ----------
@@ -88,6 +90,7 @@ function createTile(s, { autostart }) {
       <span class="chip hook-chip" hidden>hook</span>
       <span class="spacer"></span>
       ${isTerm(s) ? '<button class="ic" data-act="theme" data-i18n-title="Theme">🎨</button><button class="ic" data-act="restart" data-i18n-title="Restart">↻</button>' : '<button class="ic" data-act="reload" data-i18n-title="Reload">↻</button>'}
+      ${canReview(s) ? '<button class="ic" data-act="changes" data-i18n-title="Changes">⎇</button>' : ''}
       <button class="ic" data-act="edit" data-i18n-title="Edit">✎</button>
       <button class="ic" data-act="max" data-i18n-title="Maximize">⤢</button>
       <button class="ic" data-act="close" data-i18n-title="Close session">✕</button>
@@ -142,6 +145,7 @@ function createTile(s, { autostart }) {
     if (act === 'reload') s.kind === 'room' ? runRoom(s) : v.webview?.reload();
     if (act === 'max') toggleMax(s.id);
     if (act === 'theme') themeMenu(s, b);
+    if (act === 'changes') openChanges(s);
     if (act === 'edit') s.kind === 'room' ? openRoomDialog(s) : openDialog(s);
     if (act === 'close') removeSession(s.id);
   });
@@ -503,6 +507,12 @@ function buildCard(s, item) {
   });
   card.querySelector('[data-dismiss]')?.addEventListener('click', () => { inbox.delete(s.id); renderInbox(); });
   card.querySelector('[data-open]').onclick = () => openSession(s.id);
+  if (item.kind === 'done' && canReview(s)) window.hub.gitInfo(s.cwd).then(i => {
+    if (!i.repo || (!i.dirty && !s.git)) return;
+    const b = el('button', 'q', esc(t('Review changes')));
+    b.onclick = () => openChanges(s);
+    card.querySelector('.c-quick').insertBefore(b, card.querySelector('.c-quick .spacer'));
+  });
   card.querySelector('.c-preview').onclick = () => openSession(s.id);
   const ta = card.querySelector('textarea');
   autoGrow(ta);
@@ -578,6 +588,7 @@ function syncDialog() {
     if (c.contains('term')) show = kind !== 'web';
     if (c.contains('ssh')) show = kind === 'ssh';
     if (c.contains('web')) show = kind === 'web';
+    if (c.contains('localonly')) show = kind === 'local' && !editingId;
     if (c.contains('custom')) show = kind !== 'web' && agent === 'custom';
     if (c.contains('ollama')) show = kind !== 'web' && agent === 'ollama';
     if (c.contains('url')) show = kind === 'web' && preset === 'custom';
@@ -651,7 +662,9 @@ dlg.addEventListener('close', () => {
     s.name = f.name.value.trim() || `${s.agent === 'ollama' ? s.model : AGENT_LABEL[s.agent]}${kind === 'ssh' ? '@' + s.host : ''}`;
     if (f.theme.value) s.theme = f.theme.value;
   }
-  if (editingId) applyEdit(sessions.find(x => x.id === editingId), s); else addSession(s);
+  if (editingId) return applyEdit(sessions.find(x => x.id === editingId), s);
+  if (kind === 'local' && f.worktree.checked) return withWorktree(s, s.cwd, s.name).then(ok => ok && addSession(s));
+  addSession(s);
 });
 
 // Save edits to a session. Name and theme apply at once; launch settings apply on the next (re)start.

@@ -247,6 +247,7 @@ rdlg.addEventListener('close', () => {
     applyLayout(); render();
     return;
   }
-  addSession(s);
-  if (task) runRoom(s);
+  const go = () => { addSession(s); if (task) runRoom(s); };
+  if (rmode === 'build' && f.worktree.checked) return withWorktree(s, s.cwd, s.name).then(ok => ok && go());
+  go();
 });

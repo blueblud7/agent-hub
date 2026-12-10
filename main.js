@@ -33,6 +33,7 @@ function saveSessions(list) {
 const SshConfig = require('./lib/sshconfig');
 const WinSsh = require('./lib/winssh');
 const Agents = require('./lib/agents');
+const GitFlow = require('./lib/gitflow');
 // AGENT_HUB_SSH_CONFIG points a test instance at another config file (passed to ssh with -F).
 const SSH_CONFIG = process.env.AGENT_HUB_SSH_CONFIG || path.join(os.homedir(), '.ssh', 'config');
 const SSH_F = process.env.AGENT_HUB_SSH_CONFIG ? ['-F', SSH_CONFIG] : [];
@@ -570,6 +571,17 @@ ipcMain.handle('remote:kill', (_e, { host, pid }) => new Promise(res => {
 }));
 ipcMain.handle('ssh:os', (_e, alias) => detectOs(alias));
 
+// ---------- git workflow (local folders) ----------
+const expand = p => String(p || '').replace(/^~(?=\/|$)/, os.homedir());
+ipcMain.handle('git:info', (_e, cwd) => GitFlow.info(expand(cwd)));
+ipcMain.handle('git:worktree', (_e, { cwd, name }) => GitFlow.createWorktree(expand(cwd), name));
+ipcMain.handle('git:changes', (_e, { cwd, base }) => GitFlow.changes(expand(cwd), base));
+ipcMain.handle('git:commit', (_e, { cwd, message }) => GitFlow.commit(expand(cwd), message));
+ipcMain.handle('git:push', (_e, cwd) => GitFlow.push(expand(cwd)));
+ipcMain.handle('git:pr', (_e, { cwd, base }) => GitFlow.pullRequest(expand(cwd), base));
+// pull-request links only
+ipcMain.on('open:pr', (_e, url) => { if (/^https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(String(url))) shell.openExternal(url); });
+
 // ---------- agents & accounts (this machine) ----------
 // For each known agent: is it installed, and does its own CLI say it is signed in?
 const sh = (cmd, timeout = 20000) => new Promise(res => require('child_process').execFile(SHELL, ['-l', '-c', cmd], { timeout, maxBuffer: 1 << 20 },
@@ -614,6 +626,7 @@ ipcMain.on('pty:start', (_e, { session, cols, rows }) => startPty(session, cols,
 ipcMain.on('pty:stop', (_e, id) => { stopPty(id); win?.webContents.send('status', { id, state: 'stopped' }); updateBadge(); });
 ipcMain.on('pty:write', (_e, { id, data, broadcast }) => {
   const p = ptys.get(id); if (!p) return;
+  if (process.env.AGENT_HUB_DEBUG) console.log('[write]', id, JSON.stringify(data).slice(0, 80), broadcast ? '(paste)' : '');
   const m = meta.get(id);
   if (m) {
     m.lastIn = Date.now();
