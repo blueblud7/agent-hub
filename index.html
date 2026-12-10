@@ -65,7 +65,7 @@
 
   <dialog id="dlg">
     <form method="dialog" id="dlg-form">
-      <h2 data-i18n="New session">New session</h2>
+      <h2 id="dlg-title" data-i18n="New session">New session</h2>
       <div class="seg" id="kind-seg">
         <button type="button" data-kind="local" class="active" data-i18n="💻 Local">💻 Local</button>
         <button type="button" data-kind="ssh" data-i18n="🌐 SSH">🌐 SSH</button>
@@ -115,7 +115,7 @@
 
       <div class="dlg-actions">
         <button value="cancel" formnovalidate data-i18n="Cancel">Cancel</button>
-        <button value="ok" class="primary" data-i18n="Add">Add</button>
+        <button value="ok" class="primary" id="dlg-ok" data-i18n="Add">Add</button>
       </div>
     </form>
   </dialog>
@@ -140,7 +140,7 @@
 
   <dialog id="room-dlg">
     <form method="dialog" id="room-form">
-      <h2 data-i18n="🤝 New room">🤝 New room</h2>
+      <h2 id="room-dlg-title" data-i18n="🤝 New room">🤝 New room</h2>
       <label><span data-i18n="Name">Name</span><input name="name" data-i18n-ph="e.g. api-refactor" autocomplete="off"></label>
       <div class="seg" id="mode-seg">
         <button type="button" data-mode="roundtable" class="active" data-i18n="🗣 Roundtable">🗣 Roundtable</button>
@@ -159,7 +159,7 @@
       <div id="plist"></div>
       <div class="dlg-actions">
         <button value="cancel" formnovalidate data-i18n="Cancel">Cancel</button>
-        <button value="ok" class="primary" data-i18n="Create & start">Create &amp; start</button>
+        <button value="ok" class="primary" id="room-dlg-ok" data-i18n="Create & start">Create &amp; start</button>
       </div>
     </form>
   </dialog>

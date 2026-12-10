@@ -171,7 +171,7 @@ function sshLine(s) {
       // a running tmux server does not inherit the client env, so export again inside
       const inner = `${env}; ${RPATH}; ${run}`;
       // servers without tmux: just run it
-      remote = `${env}; ${RPATH}; ${cd}if command -v tmux >/dev/null 2>&1; then tmux new -A -s ${sq('hub-' + slug(s))} ${sq(inner)}; else ${run}; fi`;
+      remote = `${env}; ${RPATH}; ${cd}if command -v tmux >/dev/null 2>&1; then tmux new -A -s ${sq(s.tmuxName ? safeName(s.tmuxName) : 'hub-' + slug(s))} ${sq(inner)}; else ${run}; fi`;
     } else {
       remote = `${env}; ${RPATH}; ${cd}${run}`;
     }

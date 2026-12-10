@@ -82,6 +82,7 @@ function createTile(s, { autostart }) {
       <span class="chip hook-chip" hidden>hook</span>
       <span class="spacer"></span>
       ${isTerm(s) ? '<button class="ic" data-act="theme" data-i18n-title="Theme">🎨</button><button class="ic" data-act="restart" data-i18n-title="Restart">↻</button>' : '<button class="ic" data-act="reload" data-i18n-title="Reload">↻</button>'}
+      <button class="ic" data-act="edit" data-i18n-title="Edit">✎</button>
       <button class="ic" data-act="max" data-i18n-title="Maximize">⤢</button>
       <button class="ic" data-act="close" data-i18n-title="Close session">✕</button>
     </div>
@@ -135,6 +136,7 @@ function createTile(s, { autostart }) {
     if (act === 'reload') s.kind === 'room' ? runRoom(s) : v.webview?.reload();
     if (act === 'max') toggleMax(s.id);
     if (act === 'theme') themeMenu(s, b);
+    if (act === 'edit') s.kind === 'room' ? openRoomDialog(s) : openDialog(s);
     if (act === 'close') removeSession(s.id);
   });
   $('#tiles').appendChild(tile);
@@ -592,7 +594,33 @@ async function fillOllamaModels() {
     $('#ollama-start')?.addEventListener('click', async () => { note.textContent = t('Starting…'); const s = await window.hub.ollamaStart(where); s.ok ? fillOllamaModels() : (note.textContent = s.error); });
   }
 }
-function openDialog() { form.reset(); kind = 'local'; syncDialog(); dlg.showModal(); form.name.focus(); }
+let editingId = null;
+function setLabel(el, key) { el.dataset.i18n = key; el.textContent = t(key); }
+function openDialog(existing) {
+  form.reset();
+  editingId = existing?.id || null;
+  kind = existing?.kind || 'local';
+  form.querySelectorAll('#kind-seg button').forEach(b => (b.disabled = !!existing && b.dataset.kind !== kind));
+  setLabel($('#dlg-title'), existing ? 'Edit session' : 'New session');
+  setLabel($('#dlg-ok'), existing ? 'Save' : 'Add');
+  if (existing) {
+    form.name.value = existing.name || '';
+    if (existing.kind === 'web') {
+      const opt = [...form.preset.options].find(o => o.value === existing.url);
+      form.preset.value = opt ? existing.url : 'custom';
+      form.url.value = opt ? '' : existing.url;
+    } else {
+      form.agent.value = existing.agent || 'claude';
+      form.command.value = existing.command || '';
+      form.cwd.value = existing.cwd || '';
+      form.theme.value = existing.theme || '';
+      if (existing.kind === 'ssh') { form.host.value = existing.host || ''; form.tmux.checked = existing.tmux !== false; }
+    }
+  }
+  syncDialog();
+  if (existing?.agent === 'ollama') fillOllamaModels().then(() => { form.model.value = existing.model || ''; });
+  dlg.showModal(); form.name.focus();
+}
 $('#add-btn').onclick = openDialog; $('#empty-add').onclick = openDialog;
 
 dlg.addEventListener('close', () => {
@@ -616,8 +644,30 @@ dlg.addEventListener('close', () => {
     s.name = f.name.value.trim() || `${s.agent === 'ollama' ? s.model : AGENT_LABEL[s.agent]}${kind === 'ssh' ? '@' + s.host : ''}`;
     if (f.theme.value) s.theme = f.theme.value;
   }
-  addSession(s);
+  if (editingId) applyEdit(sessions.find(x => x.id === editingId), s); else addSession(s);
 });
+
+// Save edits to a session. Name and theme apply at once; launch settings apply on the next (re)start.
+const LAUNCH_KEYS = ['agent', 'command', 'cwd', 'host', 'tmux', 'model', 'url'];
+function applyEdit(old, n) {
+  if (!old) return;
+  // a server session's tmux name used to follow its name: pin it so a rename keeps reattaching to the same tmux
+  if (old.kind === 'ssh' && !old.tmuxName && !old.attach) old.tmuxName = 'hub-' + slugify(old);
+  const launchChanged = LAUNCH_KEYS.some(k => (old[k] ?? '') !== (n[k] ?? ''));
+  if (old.host !== n.host || old.cwd !== n.cwd) delete old.resume;     // a resumed conversation belongs to its folder
+  for (const k of [...LAUNCH_KEYS, 'name', 'theme']) { if (n[k] === undefined || n[k] === '') delete old[k]; else old[k] = n[k]; }
+  persist();
+  const v = views.get(old.id);
+  if (v) {
+    v.tile.querySelector('.t-name').textContent = old.name;
+    v.tile.querySelector('.t-meta').textContent = metaLabel(old);
+    applyTheme(old);
+    if (old.kind === 'web' && v.webview && launchChanged) v.webview.setAttribute('src', old.url);
+    if (v.overlay) v.overlay.querySelector('.ov-sub').textContent = startHint(old);
+  }
+  render();
+  if (launchChanged && isTerm(old) && v?.running && confirm(t('Restart this session now to apply the changes?'))) startSession(old.id);
+}
 
 function addSession(s) {
   sessions.push(s);
@@ -705,7 +755,7 @@ async function probe(hn) {
     if (!r.ok) sec.appendChild(el('div', 'err', esc(t('Connection failed: {e}', { e: r.error }))));
     const rows = el('div', 'rows');
     for (const t of r.tmux) {
-      const open = sessions.some(s => s.kind === 'ssh' && s.host === r.alias && (s.attach === t.name || 'hub-' + slugify(s) === t.name));
+      const open = sessions.some(s => s.kind === 'ssh' && s.host === r.alias && (s.attach === t.name || (s.tmuxName || 'hub-' + slugify(s)) === t.name));
       const row = el('div', 'row');
       row.innerHTML = `<span class="kind tmux">tmux</span><b>${esc(t.name)}</b><span class="muted">${esc(t.cmd)} · ${esc(t.cwd)}${t.attached ? esc(tr(' · {n} attached', { n: t.attached })) : ''}</span><span class="spacer"></span>
         ${open ? `<span class="muted">${tr('Open')}</span>` : `<button type="button" class="primary sm">${tr('Attach')}</button>`}`;

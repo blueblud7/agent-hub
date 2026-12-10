@@ -202,13 +202,24 @@ $('#p-add').onclick = () => {
   const p = { id: uid(), kind: 'ollama', host: null, model: '', role: '' };
   p.name = defaultName(p); plist.push(p); assignRoles(); renderPlist();
 };
-function openRoomDialog() {
-  rform.reset(); rmode = 'roundtable'; ollamaCache.clear();
-  plist = [{ id: uid(), kind: 'claude', host: null, model: '' }, { id: uid(), kind: 'agy', host: null, model: '' }];
-  plist.forEach(p => (p.name = defaultName(p)));
-  syncMode(); applyStaticI18n(rdlg); rdlg.showModal(); rform.name.focus();
+let editingRoomId = null;
+function openRoomDialog(existing) {
+  rform.reset(); ollamaCache.clear();
+  editingRoomId = existing?.kind === 'room' ? existing.id : null;
+  const e = editingRoomId ? existing : null;
+  rmode = e?.mode || 'roundtable';
+  plist = e ? e.participants.map(p => ({ ...p })) : [{ id: uid(), kind: 'claude', host: null, model: '' }, { id: uid(), kind: 'agy', host: null, model: '' }];
+  if (!e) plist.forEach(p => (p.name = defaultName(p)));
+  $('#room-dlg-title').dataset.i18n = e ? 'Edit room' : '🤝 New room';
+  $('#room-dlg-ok').dataset.i18n = e ? 'Save' : 'Create & start';
+  syncMode();
+  if (e) {
+    rform.name.value = e.name || ''; rform.task.value = e.task || ''; rform.cwd.value = e.cwd || '';
+    rform.rounds.value = e.rounds || 2; rform.allowEdits.checked = !!e.allowEdits; rform.verify.value = e.verify || '';
+  }
+  applyStaticI18n(rdlg); rdlg.showModal(); rform.name.focus();
 }
-$('#room-btn').onclick = openRoomDialog;
+$('#room-btn').onclick = () => openRoomDialog();
 
 rdlg.addEventListener('close', () => {
   if (rdlg.returnValue !== 'ok') return;
@@ -220,10 +231,22 @@ rdlg.addEventListener('close', () => {
   if (rmode === 'build' && !plist.some(p => p.role === 'builder')) return alert(t('Build mode needs a builder'));
   if (rmode === 'build' && plist.some(p => p.role === 'builder' && (p.kind === 'ollama' || p.host))) return alert(t('The builder must be a local Claude Code, Codex or agy (it edits the workspace)'));
   const s = {
-    id: uid(), kind: 'room', mode: rmode, task, cwd: f.cwd.value.trim(), verify: rmode === 'build' ? f.verify.value.trim() : '', rounds: Number(f.rounds.value) || 2, allowEdits: f.allowEdits.checked,
+    id: editingRoomId || uid(), kind: 'room', mode: rmode, task, cwd: f.cwd.value.trim(), verify: rmode === 'build' ? f.verify.value.trim() : '', rounds: Number(f.rounds.value) || 2, allowEdits: f.allowEdits.checked,
     participants: plist.map(p => ({ ...p })),
     name: f.name.value.trim() || `${t(MODE_LABEL[rmode]).replace(/^\S+\s/, '')} · ${task.slice(0, 24) || plist.map(p => p.name).join(', ')}`,
   };
+  if (editingRoomId) {
+    // Rebuild the tile in place with the new settings; the transcript is kept by the engine.
+    const old = sessions.find(x => x.id === editingRoomId);
+    Object.assign(old, s);
+    persist();
+    const v = views.get(old.id), next = v?.tile.nextSibling;
+    v?.tile.remove(); views.delete(old.id); roomMsgs.delete(old.id);
+    createTile(old, { autostart: false });
+    if (next) $('#tiles').insertBefore(views.get(old.id).tile, next);
+    applyLayout(); render();
+    return;
+  }
   addSession(s);
   if (task) runRoom(s);
 });

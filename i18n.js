@@ -201,6 +201,11 @@ const I18N = {
     'Show this list': '이 목록 보기',
     'Double-click a tile title': '타일 제목 더블클릭',
     'Maximize / restore the tile': '타일 크게 보기 / 원래대로',
+    'Edit': '편집',
+    'Edit session': '세션 편집',
+    'Edit room': '룸 편집',
+    'Save': '저장',
+    'Restart this session now to apply the changes?': '바뀐 설정을 적용하려면 지금 세션을 재시작할까요?',
     // ollama
     'Model': '모델',
     'Models': '모델',
