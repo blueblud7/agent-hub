@@ -485,7 +485,7 @@ function startHookServer() {
         if (process.env.AGENT_HUB_DEBUG) console.log('[hook]', ev, Object.keys(payload).join(','), JSON.stringify(payload).slice(0, 300));
         win?.webContents.send('hook', { id, ev });
         if (ev === 'Notification') { m.hookWorking = false; setState(id, 'waiting', payload.message || ''); }
-        else if (ev === 'Stop') { m.hookWorking = false; setState(id, 'idle', 'Response finished'); }
+        else if (ev === 'Stop') { m.hookWorking = false; m.buf = ''; setState(id, 'idle', 'Response finished'); }   // an answered prompt left in the buffer must not read as a new one
         else {
           m.hookWorking = true;
           if (ev === 'PreToolUse') {

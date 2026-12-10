@@ -11,6 +11,7 @@
 - [실습 4. 여러 세션을 한 번에 다루기](#실습-4-여러-세션을-한-번에-다루기)
 - [실습 5. 에이전트끼리 협업시키기 (협업 룸)](#실습-5-에이전트끼리-협업시키기-협업-룸)
 - [실습 6. 남은 한도 보기](#실습-6-남은-한도-보기)
+- [실습 7. 에이전트 로그인 (Agents & accounts)](#실습-7-에이전트-로그인-agents--accounts)
 - [하루 사용 루틴 예시](#하루-사용-루틴-예시)
 - [자주 막히는 곳](#자주-막히는-곳)
 - [단축키](#단축키)
@@ -52,9 +53,9 @@ npm start
 
 | 종류 | 어디서 도나 | 예 |
 |---|---|---|
-| 💻 Local | 이 Mac | 내 프로젝트 폴더에서 Claude Code |
-| 🌐 SSH | 서버 | devbox 서버에서 Claude Code |
-| 🪟 Web | 웹사이트 | claude.ai, Codex 클라우드 |
+| Local | 이 Mac | 내 프로젝트 폴더에서 Claude Code |
+| SSH | 서버 | devbox 서버에서 Claude Code |
+| Web | 웹사이트 | claude.ai, Codex 클라우드 |
 
 ### ② 카드 = "나 좀 봐 줘"
 에이전트가 **권한을 묻거나**(파일 만들어도 돼?), **질문하거나**, **일을 끝내면** 오른쪽 인박스에 카드가 뜹니다.
@@ -62,8 +63,10 @@ npm start
 
 | 카드 색 | 뜻 |
 |---|---|
-| 🟡 노란 테두리 | 입력 필요 (승인, 선택, 로그인 만료 등) |
-| 🔵 파란 점 | 작업 끝 (결과 확인) |
+| 노란 테두리 | 입력 필요 (승인, 선택, 질문, 로그인 만료 등) |
+| 테두리 없음 | 작업 끝 (결과 확인) |
+
+세션마다 붙는 **두 글자 표식**(CC = Claude Code, CX = Codex, AG = agy, OL = Ollama …)이 어떤 에이전트인지 알려 주고, 표식의 **테두리가 상태**예요: 초록으로 깜빡이면 작업 중, 노랑이면 나를 기다리는 중.
 
 ### ③ tmux = 서버에서 계속 돌게 하는 장치
 서버 세션은 **서버의 tmux 안에서** 돌고, 이 앱은 화면만 붙입니다.
@@ -87,8 +90,8 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 
 **목표**: 카드로 답하는 감을 잡기
 
-1. 왼쪽 **＋ New session** (⌘N)
-2. **💻 Local** → 에이전트 **Claude Code** → 작업 폴더에 연습용 폴더 입력 (예: `~/tmp/practice`, 미리 만들어 두기)
+1. 왼쪽 **New session** (⌘N)
+2. **Local** → 에이전트 **Claude Code** → 작업 폴더에 연습용 폴더 입력 (예: `~/tmp/practice`, 미리 만들어 두기)
 3. **Add**
 
 <p align="center"><img src="img/new-session.png" width="520" alt="새 세션 창 (Local)"><br><sub>새 세션 창 (Local)</sub></p>
@@ -114,13 +117,13 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 **목표**: 내 서버를 등록하고, 거기서 뭐가 돌고 있는지 한눈에 보기
 
 ### 서버가 이미 `~/.ssh/config`에 있다면
-1. 왼쪽 **🔭 Discover servers**
+1. 왼쪽 **Discover servers**
 2. 위쪽 서버 버튼(예: **.5**) 클릭 → 그 서버의 **모든 계정**을 동시에 확인합니다.
 
 <p align="center"><img src="img/discover.png" width="640" alt="서버 탐색: 서버 버튼 → 계정별 도구 · tmux 세션 · 실행 중인 에이전트 · Ollama 모델"><br><sub>서버 탐색: 서버 버튼 → 계정별 도구 · tmux 세션 · 실행 중인 에이전트 · Ollama 모델</sub></p>
 
 ### 새 서버를 추가하려면
-1. **🔭 Discover servers** → 오른쪽 위 **＋ Add server**
+1. **Discover servers** → 오른쪽 위 **Add server**
 2. 입력:
     - **Name**: `gpu-box` — 앞으로 부를 이름 (터미널에서 `ssh gpu-box`로도 됨)
     - **Host / IP**: `192.168.1.50` — 서버 주소
@@ -130,7 +133,7 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 3. 아래 **미리보기**에 `~/.ssh/config`에 들어갈 내용이 보입니다 → **Add to ~/.ssh/config**
     - 원본은 `~/.ssh/config.agenthub-bak`으로 백업돼요.
 
-<p align="center"><img src="img/add-server.png" width="640" alt="＋ Add server: 입력하면 아래에 추가될 내용이 미리 보임"><br><sub>＋ Add server: 입력하면 아래에 추가될 내용이 미리 보임</sub></p>
+<p align="center"><img src="img/add-server.png" width="640" alt="Add server: 입력하면 아래에 추가될 내용이 미리 보임"><br><sub>Add server: 입력하면 아래에 추가될 내용이 미리 보임</sub></p>
 4. 자동으로 **키 로그인 확인**을 합니다.
     - ✅ 되면 → 바로 그 서버를 둘러봐요.
     - 🔑 "Key login is not set up" → **Set up key login** 클릭 → 앱 안에 터미널이 열리고 `ssh-copy-id`가 실행돼요. **서버 비밀번호를 거기서 한 번만** 입력하면 끝. (키가 아예 없으면 먼저 키를 만들자고 물어봐요 — Enter로 기본값 진행)
@@ -166,7 +169,7 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 | tmux에 살아 있는 세션에 들어가기 | **Attach** | 그 화면 그대로 |
 | 다른 터미널에서 하던 **대화를 이어서** 여기서 하고 싶음 | **Resume here ▾** | 같은 대화를 tmux에서 이어서 |
 
-서버에 새 세션을 직접 열 때는 **＋ New session → 🌐 SSH**에서 서버를 고르고, **Keep alive in tmux**를 켜 두세요.
+서버에 새 세션을 직접 열 때는 **New session → SSH**에서 서버를 고르고, **Keep alive in tmux**를 켜 두세요.
 
 <p align="center"><img src="img/new-session-ssh.png" width="520" alt="새 세션 창 (SSH): 서버 · tmux 유지 · 작업 폴더"><br><sub>새 세션 창 (SSH): 서버 · tmux 유지 · 작업 폴더</sub></p>
 
@@ -197,7 +200,7 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 <p align="center"><img src="img/broadcast.png" width="640" alt="Broadcast: 체크한 세션 모두에 같은 지시"><br><sub>Broadcast: 체크한 세션 모두에 같은 지시</sub></p>
 
 ### Auto-follow (알아서 화면 전환)
-왼쪽 **⚡ Auto-follow**를 켜면, 어떤 세션이 입력을 기다릴 때 **그 세션으로 화면이 자동으로** 넘어갑니다. 내가 타이핑하는 중(4초 이내)에는 넘어가지 않아요.
+왼쪽 **Auto-follow**를 켜면, 어떤 세션이 입력을 기다릴 때 **그 세션으로 화면이 자동으로** 넘어갑니다. 내가 타이핑하는 중(4초 이내)에는 넘어가지 않아요.
 
 ### 레이아웃
 - **▦ Grid**: 전부 바둑판으로 / **▣ Focus**: 하나만 크게
@@ -208,15 +211,15 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 
 ## 실습 5. 에이전트끼리 협업시키기 (협업 룸)
 
-왼쪽 **🤝 New room**. 공통 입력:
+왼쪽 **New room**. 공통 입력:
 
 - **Participants**: 참가자마다 [종류(Claude/Codex/agy/Ollama)] [어디서(이 Mac / 서버 계정)] [모델] [이름]
 - 메시지마다 비용이 표시되고, **■ Stop**으로 언제든 멈출 수 있어요. 끝나면 인박스에 카드가 뜹니다.
 
-### 5-A. 🗣 Roundtable — "의견을 모아서 결론 내기"
+### 5-A. Roundtable — "의견을 모아서 결론 내기"
 코드 리뷰, 설계 결정, 기술 선택에 좋아요.
 
-1. 모드 **🗣 Roundtable**
+1. 모드 **Roundtable**
 2. Task: `이 폴더 코드를 리뷰해 줘. 버그와 보안 문제만, 심각한 순서로 8개 이내, 파일:줄과 해결책 포함.`
 3. Workspace folder: 리뷰할 프로젝트 폴더
 4. 참가자: **Codex**, **agy** (+ 원하면 Claude). 최종 정리할 사람에 **★**
@@ -230,10 +233,10 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 
 > 이 앱 자체도 이렇게 Codex+agy에게 리뷰받아서 보안 버그 9개를 찾고 고쳤어요.
 
-### 5-B. 🛠 Build loop — "만들고, 검증하고, 리뷰까지"
+### 5-B. Build loop — "만들고, 검증하고, 리뷰까지"
 기능 구현을 통째로 맡길 때.
 
-1. 모드 **🛠 Build loop**
+1. 모드 **Build loop**
 2. Task: `fizzbuzz.py를 만들고 test_fizzbuzz.py에 pytest 테스트도 작성해 줘`
 3. Workspace folder: 작업 폴더
 4. **Verify command**: `python3 -m pytest -q` ← 앱이 직접 실행해서 **테스트가 통과해야만 승인**
@@ -249,8 +252,8 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 
 > 🔒 파일을 고칠 수 있는 건 빌더뿐이고, 빌더도 테스트 명령(pytest, npm test 등) 외의 셸 명령은 못 써요. 리뷰어가 한 명이라도 실패하면 승인되지 않습니다.
 
-### 5-C. 💬 Group chat — "필요한 에이전트를 불러서 대화"
-1. 모드 **💬 Group chat**, 참가자 몇 명 추가
+### 5-C. Group chat — "필요한 에이전트를 불러서 대화"
+1. 모드 **Group chat**, 참가자 몇 명 추가
 2. 룸 아래 입력칸: `@agy 이 에러 원인 뭐 같아?` → agy만 답함
 3. 에이전트가 답에 `@Codex`라고 쓰면 Codex에게 차례가 넘어가요 (최대 8번 연쇄)
 4. `@` 없이 쓰면 전원이 차례로 답합니다.
@@ -281,13 +284,26 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 
 ---
 
+## 실습 7. 에이전트 로그인 (Agents & accounts)
+
+왼쪽 **Agents & accounts**를 열면 에이전트마다 설치 여부와 로그인 상태가 보여요.
+
+<p align="center"><img src="img/accounts.png" width="560" alt="Agents & accounts"><br><sub>Agents & accounts: 에이전트별 설치 위치 · 로그인 상태 · Log in 버튼</sub></p>
+
+- **Log in**을 누르면 그 에이전트의 로그인 명령(`claude auth login`, `codex login`, `agy login` 등)을 실행하는 터미널이 열려요. 브라우저 로그인이나 코드 입력은 거기서 직접 합니다. 앱은 비밀번호나 토큰을 다루지 않아요.
+- 위쪽 **Where**에서 서버 계정을 고르면 그 서버에서 로그인할 수 있어요.
+- "Signed in (not verified)"는 로그인 파일은 있지만 실제로 유효한지 확인하지 못했다는 뜻이에요.
+- 로그아웃된 에이전트가 있으면 사이드바의 Agents & accounts 옆에 노란 점이 떠요.
+
+세션이나 룸을 만든 뒤 고치고 싶으면 타일 위쪽의 **✎**를 누르세요. 이름·폴더·서버·참가자를 바꿀 수 있어요.
+
 ## 하루 사용 루틴 예시
 
 1. **아침**: `npm start` → 어제 서버 세션들 **▶ Start**로 다시 붙기 (서버에서는 밤새 계속 일했음)
-2. 새 작업: **＋ New session** → 서버 / 폴더 / Claude → 지시
-3. **⚡ Auto-follow** 켜고 다른 일 하기 → 맥 알림이나 카드가 뜨면 **카드에서 답**
+2. 새 작업: **New session** → 서버 / 폴더 / Claude → 지시
+3. **Auto-follow** 켜고 다른 일 하기 → 맥 알림이나 카드가 뜨면 **카드에서 답**
 4. 설계가 애매하면: **🤝 Roundtable**에 Codex·agy 넣고 물어보기
-5. 반복 구현은: **🛠 Build loop** + Verify command로 맡기기
+5. 반복 구현은: **Build loop** + Verify command로 맡기기
 6. 퇴근: 앱 그냥 종료 (서버 tmux 세션은 계속 돌아감)
 
 ---
@@ -301,7 +317,7 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 | ⚠️ Login expired 카드 | 그 계정의 Claude 로그인이 만료됨 → 그 타일에서 `/login` |
 | "trust this folder?" 카드 | 처음 쓰는 폴더 → 카드에서 **Yes, I trust this folder** (Enter만 누르면 종료돼요) |
 | Ollama "not running" | **Start Ollama** 버튼, 또는 터미널에서 `ollama serve` |
-| 서버가 Connection failed | 키 로그인 안 됨 → **＋ Add server**의 **Set up key login**, 또는 `ssh-copy-id 이름` |
+| 서버가 Connection failed | 키 로그인 안 됨 → **Add server**의 **Set up key login**, 또는 `ssh-copy-id 이름` |
 | 서버 Ollama가 느림 | GPU 없는 서버는 CPU로 돌아 느리고 서버에 부하를 줘요 |
 | 룸을 멈췄는데 서버에서 계속 돎 | 원격 에이전트는 현재 응답을 끝내고 멈춰요 (알려진 제한) |
 | 앱 업데이트 | 새 버전이 나오면 사이드바 위에 **⬆ Update available** 배너가 떠요 → **Install update** (앱은 계속 켜져 있고, 다음에 열 때 적용. 바로 적용하려면 **Restart now**). 바로 확인하려면 사이드바 맨 아래 ⟳. (직접 하려면 `git pull && npm install`) |
