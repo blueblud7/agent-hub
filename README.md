@@ -88,6 +88,11 @@ The only file Agent Hub leaves on a server is the hook token (`~/.agent-hub/hook
 - Rooms: only the builder can write files, only with "Allow edits"; it may run test runners (`pytest`, `npm test`, `go test`, …) but no other shell commands. Everyone else is read-only.
 - Agent Hub never answers folder-trust prompts on its own and never touches your agent credentials.
 
+## Updating
+Agent Hub checks GitHub on start and every 6 hours. When there are new commits, a banner at the top of the sidebar lists them; **Update & restart** fast-forwards the install (`git pull --ff-only`), runs `npm install` only if dependencies changed, and relaunches. Server sessions keep running in tmux and reattach after the restart. If you edited files in the install folder, the update waits until you commit or stash them. The ⟳ button in the sidebar footer checks right away.
+
+Manual update: `git pull && npm install`.
+
 ## Development
 ```bash
 npm test        # screen-understanding tests (no Electron needed)
