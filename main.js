@@ -1,6 +1,6 @@
 // Agent Hub — main process
 // Runs local/SSH terminals (pty) and tracks their state through Claude Code hooks plus output heuristics.
-const { app, BrowserWindow, ipcMain, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -311,6 +311,54 @@ async function checkForUpdate() {
   return lastUpdate;
 }
 ipcMain.handle('update:check', () => checkForUpdate());
+
+// ---------- about / menu ----------
+const PKG = require('./package.json');
+const REPO = 'https://github.com/blueblud7/agent-hub';
+const LINKS = {
+  github: REPO,
+  tutorial: `${REPO}/blob/main/docs/TUTORIAL.ko.md`,
+  issues: `${REPO}/issues`,
+  releases: `${REPO}/releases`,
+  license: `${REPO}/blob/main/LICENSE`,
+};
+function commitOf() {
+  try { return require('child_process').execFileSync('git', ['-C', __dirname, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', timeout: 3000 }).trim(); } catch { return ''; }
+}
+ipcMain.handle('app:about', () => ({ name: PKG.productName, version: PKG.version, commit: commitOf(), electron: process.versions.electron, node: process.versions.node, links: LINKS }));
+// only our own links leave the app
+ipcMain.on('open:link', (_e, key) => { if (LINKS[key]) shell.openExternal(LINKS[key]); });
+
+function buildMenu() {
+  const send = ch => () => { win?.show(); win?.webContents.send(ch); };
+  const template = [
+    ...(process.platform === 'darwin' ? [{
+      label: PKG.productName,
+      submenu: [
+        { label: `About ${PKG.productName}`, click: send('show:about') },
+        { label: 'Check for Updates…', click: () => { win?.show(); checkForUpdate(); } },
+        { type: 'separator' }, { role: 'services' }, { type: 'separator' },
+        { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
+      ],
+    }] : []),
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+    {
+      role: 'help',
+      submenu: [
+        { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: send('show:shortcuts') },
+        { label: 'Tutorial (한국어)', click: () => shell.openExternal(LINKS.tutorial) },
+        { type: 'separator' },
+        { label: 'GitHub', click: () => shell.openExternal(LINKS.github) },
+        { label: 'Release Notes', click: () => shell.openExternal(LINKS.releases) },
+        { label: 'Report an Issue', click: () => shell.openExternal(LINKS.issues) },
+        ...(process.platform === 'darwin' ? [] : [{ type: 'separator' }, { label: `About ${PKG.productName}`, click: send('show:about') }]),
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 ipcMain.handle('update:last', () => lastUpdate);
 ipcMain.handle('update:apply', async () => {
   win?.webContents.send('update:status', { state: 'updating' });
@@ -507,7 +555,9 @@ function createWindow() {
 // Separate profile for tests or a second instance (keeps session lists apart)
 if (process.env.AGENT_HUB_USERDATA) app.setPath('userData', process.env.AGENT_HUB_USERDATA);
 
+app.setName('Agent Hub');
 app.whenReady().then(() => {
+  buildMenu();
   if (process.platform === 'darwin') app.dock?.setIcon(path.join(__dirname, 'assets', 'icon.png'));
   loadToken();
   hooksFile();   // write it up front so custom commands can pass it to --settings too

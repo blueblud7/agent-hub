@@ -291,3 +291,18 @@ dialog textarea { width: 100%; }
 .up-actions { display: flex; gap: 6px; }
 button.linkish { background: transparent; border: none; padding: 0 4px; font: 10.5px "SF Mono", Menlo, monospace; color: var(--off); }
 button.linkish:hover { color: var(--text); }
+#brand { cursor: pointer; }
+#about { width: 420px; }
+.about { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.about-icon { width: 84px; height: 84px; }
+.about h2 { margin: 0; font-size: 20px; }
+.about p { margin: 4px 0; color: var(--text); font-size: 12.5px; line-height: 1.55; }
+.about-links { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.about a { color: var(--muted); }
+#about-close { margin-top: 6px; }
+#shortcuts { width: 440px; }
+#shortcuts h2 { margin: 0 0 10px; font-size: 16px; }
+table.keys { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.keys td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
+table.keys td:first-child { width: 42%; white-space: nowrap; }
+table.keys kbd { font-size: 11.5px; padding: 1px 6px; color: var(--text); }

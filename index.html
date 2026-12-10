@@ -9,7 +9,7 @@
 </head>
 <body>
   <aside id="sidebar">
-    <div class="brand"><img class="logo" src="assets/icon.svg" alt=""> Agent Hub</div>
+    <div class="brand" id="brand" title="About Agent Hub"><img class="logo" src="assets/icon.svg" alt=""> Agent Hub</div>
     <div class="summary" id="summary"></div>
     <div class="section-label" data-i18n="Sessions">Sessions</div>
     <ul id="session-list"></ul>
@@ -164,6 +164,31 @@
     </form>
   </dialog>
 
+  <dialog id="about">
+    <div class="about">
+      <img src="assets/icon.svg" alt="" class="about-icon">
+      <h2>Agent Hub</h2>
+      <div class="muted" id="about-version"></div>
+      <p data-i18n="One window for Claude Code, Codex, agy and Ollama — local, over SSH and on the web — with an inbox for what needs you and rooms where agents work together.">One window for Claude Code, Codex, agy and Ollama — local, over SSH and on the web — with an inbox for what needs you and rooms where agents work together.</p>
+      <div class="about-links">
+        <button class="sm" data-link="github">GitHub</button>
+        <button class="sm" data-link="tutorial" data-i18n="Tutorial">Tutorial</button>
+        <button class="sm" data-link="releases" data-i18n="Release notes">Release notes</button>
+        <button class="sm" data-link="issues" data-i18n="Report an issue">Report an issue</button>
+      </div>
+      <button class="sm" id="about-update" data-i18n="Check for updates">Check for updates</button>
+      <div class="muted small" id="about-tech"></div>
+      <div class="muted small">© 2026 Sangwon Chae · <a href="#" data-link="license">MIT License</a></div>
+      <button id="about-close" class="primary sm" data-i18n="Close">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="shortcuts">
+    <h2 data-i18n="Keyboard shortcuts">Keyboard shortcuts</h2>
+    <table class="keys" id="keys-table"></table>
+    <div class="dlg-actions"><button id="keys-close" class="primary sm" data-i18n="Close">Close</button></div>
+  </dialog>
+
   <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
   <script src="lib/screen.js"></script>
@@ -173,5 +198,6 @@
   <script src="rooms.js"></script>
   <script src="usage-ui.js"></script>
   <script src="update-ui.js"></script>
+  <script src="about-ui.js"></script>
 </body>
 </html>

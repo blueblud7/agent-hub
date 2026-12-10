@@ -1,6 +1,7 @@
 {
   "name": "agent-hub",
-  "version": "1.0.0",
+  "productName": "Agent Hub",
+  "version": "0.1.0",
   "description": "One window for Claude Code, Codex, agy and Ollama — local, SSH and web — with an inbox and multi-agent rooms",
   "main": "main.js",
   "scripts": {
@@ -15,7 +16,7 @@
     "electron",
     "agents"
   ],
-  "author": "",
+  "author": "Sangwon Chae",
   "license": "MIT",
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
@@ -27,5 +28,13 @@
   "private": true,
   "engines": {
     "node": ">=20"
+  },
+  "homepage": "https://github.com/blueblud7/agent-hub#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/blueblud7/agent-hub.git"
+  },
+  "bugs": {
+    "url": "https://github.com/blueblud7/agent-hub/issues"
   }
 }

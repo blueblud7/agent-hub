@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('hub', {
   roomClear: cfg => ipcRenderer.invoke('room:clear', cfg),
   ollamaModels: where => ipcRenderer.invoke('ollama:models', where),
   ollamaStart: where => ipcRenderer.invoke('ollama:start', where),
+  about: () => ipcRenderer.invoke('app:about'),
+  openLink: key => ipcRenderer.send('open:link', key),
   updateCheck: () => ipcRenderer.invoke('update:check'),
   updateApply: () => ipcRenderer.invoke('update:apply'),
   updateLast: () => ipcRenderer.invoke('update:last'),
