@@ -211,6 +211,23 @@ const I18N = {
     '✅ Key login is set up. Go back to Discover servers and pick {h}.': '✅ 키 로그인 설정 완료. Discover servers 로 돌아가 {h} 를 선택하세요.',
     'Windows server: sessions run in PowerShell without tmux, so they end when Agent Hub closes. Server-side usage and room participants (except Ollama) are not supported yet.': 'Windows 서버: 세션은 tmux 없이 PowerShell 로 실행돼서 Agent Hub를 닫으면 함께 끝나요. 서버 쪽 한도 표시와 룸 참가(Ollama 제외)는 아직 지원하지 않아요.',
     ' → PowerShell (Windows, no tmux)': ' → PowerShell (Windows, tmux 없음)',
+    'New session': '새 세션', 'New room': '새 협업 룸', 'Discover servers': '서버 탐색', 'Agents & accounts': '에이전트·계정',
+    'Nothing running yet': '아직 실행 중인 게 없어요',
+    'Put your agents on one screen.': '에이전트를 한 화면에 모으세요.',
+    'Start an agent here or on a server. When one needs you, it shows up in the inbox on the right.': '이 Mac이나 서버에서 에이전트를 시작하세요. 나를 기다리는 에이전트는 오른쪽 인박스에 뜹니다.',
+    'Start a session': '세션 시작',
+    'An agent in a folder on this Mac, on a server over SSH, or a web app.': '이 Mac의 폴더, SSH 서버, 또는 웹 앱에서 에이전트 하나.',
+    'Look at a server': '서버 살펴보기',
+    'See what is already running on your SSH hosts and attach to it.': 'SSH 서버에서 이미 돌고 있는 것을 보고 바로 붙기.',
+    'Open a room': '협업 룸 열기',
+    'Have several agents debate a question or build and review code together.': '여러 에이전트가 토론하거나 함께 만들고 리뷰하기.',
+    'On this Mac': '이 Mac',
+    'Where': '위치', 'Check again': '다시 확인',
+    'Each agent signs in with its own CLI. Log in opens a terminal that runs that command; Agent Hub never sees your password or token.': '에이전트마다 자기 CLI로 로그인해요. Log in을 누르면 그 명령을 실행하는 터미널이 열리고, Agent Hub는 비밀번호나 토큰을 보지 않아요.',
+    'Not installed': '설치 안 됨', 'Signed in': '로그인됨', 'Signed in (not verified)': '로그인됨 (미확인)', 'Signed out': '로그아웃됨',
+    'Signed in · expires in {n}d': '로그인됨 · {n}일 뒤 만료', 'Running': '실행 중', 'Not running': '꺼져 있음', 'Installed': '설치됨',
+    'Log in': '로그인', 'Log in again': '다시 로그인', 'No agent CLIs found on PATH': 'PATH에서 에이전트 CLI를 찾지 못했어요',
+    'Gemini signs in on first run: choose "Login with Google".': 'Gemini는 처음 실행할 때 로그인해요: "Login with Google"을 고르세요.',
     // ollama
     'Model': '모델',
     'Models': '모델',
@@ -237,12 +254,15 @@ const I18N = {
   },
 };
 
+// Leading pictographs on older labels are dropped: the interface uses agent marks and plain words.
+const LEAD_EMOJI = /^(?:🔭|🤝|⚡|💻|🌐|🪟|🗣|🛠|💬|＋)\s*/u;
+
 let LANG = (() => { try { return localStorage.getItem('lang') || 'en'; } catch { return 'en'; } })();
 
 function t(s, vars) {
   let r = (I18N[LANG] && I18N[LANG][s]) || s;
   if (vars) for (const k in vars) r = r.split('{' + k + '}').join(vars[k]);
-  return r;
+  return r.replace(LEAD_EMOJI, '');
 }
 
 // Static markup: data-i18n (text), data-i18n-ph (placeholder), data-i18n-title (tooltip)

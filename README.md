@@ -27,6 +27,11 @@ npm start
 - Per-session themes (Claude, Codex, Antigravity, Ollama, Ocean, Dracula, Solarized, Forest, Rose, Paper, Mono)
 - English by default, Korean included (EN / 한국어 toggle)
 
+**Agents & accounts**
+- Knows Claude Code, Codex, Antigravity (agy), Gemini CLI, OpenCode, Cursor Agent, Muse Code and Ollama: which are installed, and whether each CLI says it is signed in.
+- **Log in** opens a terminal that runs that CLI's own login (`claude auth login`, `codex login`, `agy login`, `opencode auth login`, `cursor-agent login`, …) on this machine or on a server. Agent Hub never handles the credentials.
+- Rooms and the usage panel cover Claude Code, Codex and agy (plus Ollama in rooms); the other agents run as sessions for now.
+
 **Inbox**
 - Claude Code sessions report state through hooks (passed with `--settings`, your `~/.claude/settings.json` is untouched); remote hooks come back over an SSH reverse tunnel
 - Other agents are tracked from the screen: running output → working, selection menus / `(y/n)` / login & quota errors → needs input

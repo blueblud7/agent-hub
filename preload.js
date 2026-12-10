@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('hub', {
   sshAdd: opts => ipcRenderer.invoke('ssh:add', opts),
   sshTest: alias => ipcRenderer.invoke('ssh:test', alias),
   sshHosts: () => ipcRenderer.invoke('ssh:hosts'),
+  accounts: () => ipcRenderer.invoke('accounts:status'),
   sshOs: alias => ipcRenderer.invoke('ssh:os', alias),
   sshKeySetup: alias => ipcRenderer.invoke('ssh:keysetup', alias),
   sshPasswordLogin: alias => ipcRenderer.invoke('ssh:passwordlogin', alias),

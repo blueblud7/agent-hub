@@ -13,9 +13,12 @@
     <div class="summary" id="summary"></div>
     <div class="section-label" data-i18n="Sessions">Sessions</div>
     <ul id="session-list"></ul>
-    <button id="add-btn" class="primary" data-i18n="＋ New session">＋ New session</button>
-    <button id="disc-btn" data-i18n="🔭 Discover servers">🔭 Discover servers</button>
-    <button id="room-btn" data-i18n="🤝 New room">🤝 New room</button>
+    <nav class="side-nav">
+      <button id="add-btn" class="nav primary"><span data-i18n="New session">New session</span><kbd>⌘N</kbd></button>
+      <button id="room-btn" class="nav"><span data-i18n="New room">New room</span></button>
+      <button id="disc-btn" class="nav"><span data-i18n="Discover servers">Discover servers</span></button>
+      <button id="acct-btn" class="nav"><span data-i18n="Agents & accounts">Agents &amp; accounts</span><i id="acct-flag" hidden></i></button>
+    </nav>
     <div id="update-banner" hidden></div>
     <div id="usage-panel"></div>
     <label class="toggle" data-i18n-title="Jump to a session when it needs input (never while you are typing)">
@@ -37,9 +40,17 @@
   <main>
     <section id="tiles"></section>
     <div id="empty" class="empty">
-      <div class="empty-title" data-i18n="Add an agent to get started">Add an agent to get started</div>
-      <div class="empty-sub" data-i18n="Bring local Claude Code · Codex · agy, SSH servers and web sessions like claude.ai onto one screen.">Bring local Claude Code · Codex · agy, SSH servers and web sessions like claude.ai onto one screen.</div>
-      <button class="primary" id="empty-add" data-i18n="＋ New session">＋ New session</button>
+      <div class="empty-inner">
+        <div class="eyebrow" data-i18n="Nothing running yet">Nothing running yet</div>
+        <h1 data-i18n="Put your agents on one screen.">Put your agents on one screen.</h1>
+        <p class="empty-sub" data-i18n="Start an agent here or on a server. When one needs you, it shows up in the inbox on the right.">Start an agent here or on a server. When one needs you, it shows up in the inbox on the right.</p>
+        <div class="starts">
+          <button class="start" id="empty-add"><b data-i18n="Start a session">Start a session</b><span data-i18n="An agent in a folder on this Mac, on a server over SSH, or a web app.">An agent in a folder on this Mac, on a server over SSH, or a web app.</span></button>
+          <button class="start" id="empty-disc"><b data-i18n="Look at a server">Look at a server</b><span data-i18n="See what is already running on your SSH hosts and attach to it.">See what is already running on your SSH hosts and attach to it.</span></button>
+          <button class="start" id="empty-room"><b data-i18n="Open a room">Open a room</b><span data-i18n="Have several agents debate a question or build and review code together.">Have several agents debate a question or build and review code together.</span></button>
+        </div>
+        <div class="found"><span class="label" data-i18n="On this Mac">On this Mac</span><span id="empty-agents"></span></div>
+      </div>
     </div>
     <footer id="broadcast">
       <div class="bc-targets" id="bc-targets"></div>
@@ -81,6 +92,10 @@
             <option value="codex">Codex</option>
             <option value="agy">agy (Antigravity)</option>
             <option value="ollama">Ollama</option>
+            <option value="gemini">Gemini CLI</option>
+            <option value="opencode">OpenCode</option>
+            <option value="cursor">Cursor Agent</option>
+            <option value="muse">Muse Code</option>
             <option value="shell" data-i18n="Shell only">Shell only</option>
             <option value="custom" data-i18n="Custom…">Custom…</option>
           </select>
@@ -164,6 +179,14 @@
     </form>
   </dialog>
 
+  <dialog id="accounts">
+    <div class="disc-head"><h2 data-i18n="Agents & accounts">Agents &amp; accounts</h2><span class="spacer"></span>
+      <label class="where"><span data-i18n="Where">Where</span> <select id="acct-where"></select></label>
+      <button id="acct-refresh" class="sm" data-i18n="Check again">Check again</button><button id="acct-close" class="sm" data-i18n="Close">Close</button></div>
+    <p class="muted small" data-i18n="Each agent signs in with its own CLI. Log in opens a terminal that runs that command; Agent Hub never sees your password or token.">Each agent signs in with its own CLI. Log in opens a terminal that runs that command; Agent Hub never sees your password or token.</p>
+    <div id="acct-list"></div>
+  </dialog>
+
   <dialog id="about">
     <div class="about">
       <img src="assets/icon.svg" alt="" class="about-icon">
@@ -193,11 +216,13 @@
   <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
   <script src="lib/screen.js"></script>
   <script src="lib/sshconfig.js"></script>
+  <script src="lib/agents.js"></script>
   <script src="i18n.js"></script>
   <script src="renderer.js"></script>
   <script src="rooms.js"></script>
   <script src="usage-ui.js"></script>
   <script src="update-ui.js"></script>
   <script src="about-ui.js"></script>
+  <script src="accounts-ui.js"></script>
 </body>
 </html>

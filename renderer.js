@@ -3,7 +3,13 @@ const $ = s => document.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const AGENT_LABEL = { ollama: 'Ollama', claude: 'Claude Code', codex: 'Codex', agy: 'agy', shell: 'Shell', custom: 'Custom' };
+const AGENT_LABEL = { ...Object.fromEntries(Agents.LIST.map(a => [a.id, a.label])), agy: 'agy', shell: 'Shell', custom: 'Custom' };
+// Two-letter mark in the agent's colour: the one visual handle for "which agent is this" everywhere.
+const agentOf = s => s.kind === 'room' ? 'room' : s.kind === 'web' ? 'web' : s.agent;
+function badge(id, cls = '') {
+  const a = Agents.get(id) || Agents.get('custom');
+  return `<span class="badge ${cls}" style="--c:${a.color}" title="${esc(a.label)}">${esc(a.mark)}</span>`;
+}
 const STATE_KEY = { starting: 'Starting', working: 'Working', waiting: 'Needs input', idle: 'Idle', exited: 'Exited', stopped: 'Stopped', web: 'Web' };
 const stateLabel = st => t(STATE_KEY[st] || st);
 
@@ -76,7 +82,7 @@ function createTile(s, { autostart }) {
   tile.dataset.id = s.id;
   tile.innerHTML = `
     <div class="tile-head">
-      <span class="dot"></span>
+      <span class="dot"></span>${badge(agentOf(s))}
       <span class="t-name">${esc(s.name)}</span>
       <span class="t-meta">${esc(metaLabel(s))}</span>
       <span class="chip hook-chip" hidden>hook</span>
@@ -358,7 +364,7 @@ function renderSidebar() {
     const li = el('li', `s-item ${s.id === focusedId ? 'active' : ''}`);
     li.dataset.state = st;
     li.style.setProperty('--t-accent', themeOf(s).accent);
-    li.innerHTML = `<span class="dot"></span>
+    li.innerHTML = `<span class="dot"></span>${badge(agentOf(s))}
       <span class="s-text"><span class="s-name">${esc(s.name)}</span>
       <span class="s-sub">${esc(s.kind === 'web' ? new URL(s.url).host : s.kind === 'room' ? roomMeta(s) : (AGENT_LABEL[s.agent] + (s.kind === 'ssh' ? ' · ' + (hostOf(s.host)?.user || s.host) : '')))}</span></span>
       <span class="s-state">${esc(stateLabel(st))}</span>${i < 9 ? `<kbd>⌘${i + 1}</kbd>` : ''}`;
@@ -480,7 +486,7 @@ function buildCard(s, item) {
     : `<button class="q" data-dismiss>${t('Got it')}</button>`;
   card.innerHTML = `
     <div class="c-head">
-      <span class="dot"></span>
+      <span class="dot"></span>${badge(agentOf(s))}
       <span class="c-name">${esc(s.name)}</span>
       <span class="c-agent">${esc(AGENT_LABEL[s.agent] || '')}${s.kind === 'ssh' ? ' @ ' + esc(metaLabel(s).split(' · ')[1] || s.host) : ''}</span>
       <span class="spacer"></span><span class="c-time"></span>
@@ -661,6 +667,7 @@ function applyEdit(old, n) {
   const v = views.get(old.id);
   if (v) {
     v.tile.querySelector('.t-name').textContent = old.name;
+    v.tile.querySelector('.tile-head .badge').outerHTML = badge(agentOf(old));
     v.tile.querySelector('.t-meta').textContent = metaLabel(old);
     applyTheme(old);
     if (old.kind === 'web' && v.webview && launchChanged) v.webview.setAttribute('src', old.url);
@@ -769,9 +776,9 @@ async function probe(hn) {
   box.innerHTML = '';
   for (const r of results) {
     const sec = el('section', 'acct');
-    const tools = r.ok ? (r.os === 'windows' ? '<span class="tool on">windows</span>' : '') + ['claude', 'codex', 'agy', 'ollama'].map(a => `<span class="tool ${r.has?.[a] ? 'on' : ''}">${a}</span>`).join('') + `<span class="tool ${r.hasTmux ? 'on' : ''}">tmux</span>` : '';
+    const tools = r.ok ? (r.os === 'windows' ? '<span class="tool on">windows</span>' : '') + ['claude', 'codex', 'agy', 'ollama'].map(a => `<span class="tool ${r.has?.[a] ? 'on' : ''}">${a}</span>`).join('') + ['gemini', 'opencode', 'cursor', 'muse'].filter(a => r.has?.[a]).map(a => `<span class="tool on">${a}</span>`).join('') + `<span class="tool ${r.hasTmux ? 'on' : ''}">tmux</span>` : '';
     sec.innerHTML = `<div class="acct-head"><b>${esc(r.alias)}</b><span class="muted">${esc(r.user || '')}@${esc(hn)}</span>${tools}<span class="spacer"></span>
-      ${r.ok ? `<span class="new-btns">${t('New:')} ${['claude', 'codex', 'agy', 'shell'].filter(a => a === 'shell' || r.has?.[a]).map(a => `<button type="button" data-new="${a}">${AGENT_LABEL[a]}</button>`).join('')}</span>` : ''}</div>`;
+      ${r.ok ? `<span class="new-btns">${t('New:')} ${['claude', 'codex', 'agy', 'gemini', 'opencode', 'cursor', 'muse', 'shell'].filter(a => a === 'shell' || r.has?.[a]).map(a => `<button type="button" data-new="${a}">${AGENT_LABEL[a]}</button>`).join('')}</span>` : ''}</div>`;
     if (!r.ok) {
       const err = el('div', 'err', esc(t('Connection failed: {e}', { e: r.error })));
       if (SshConfig.classifyError(r.error) === 'auth') {

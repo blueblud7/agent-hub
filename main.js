@@ -32,6 +32,7 @@ function saveSessions(list) {
 // [{ alias, hostname, user }] — like ssh, the first block for an alias wins
 const SshConfig = require('./lib/sshconfig');
 const WinSsh = require('./lib/winssh');
+const Agents = require('./lib/agents');
 // AGENT_HUB_SSH_CONFIG points a test instance at another config file (passed to ssh with -F).
 const SSH_CONFIG = process.env.AGENT_HUB_SSH_CONFIG || path.join(os.homedir(), '.ssh', 'config');
 const SSH_F = process.env.AGENT_HUB_SSH_CONFIG ? ['-F', SSH_CONFIG] : [];
@@ -179,7 +180,7 @@ function agentCommand(s, remote) {
     case 'agy': return 'agy';
     case 'ollama': return `ollama run ${String(s.model || 'llama3.2').replace(/[^\w.:\/-]/g, '')}`;
     case 'custom': return s.command || '';
-    default: return '';
+    default: return Agents.get(s.agent)?.run || '';   // gemini, opencode, cursor-agent, muse…
   }
 }
 
@@ -196,7 +197,7 @@ const validHost = h => /^[A-Za-z0-9_][A-Za-z0-9_.@:%\[\]-]*$/.test(String(h || '
 const CTL_PATH = 'ControlPath=~/.ssh/agenthub-%C';
 const CTL = [...SSH_F, '-o', 'ControlMaster=auto', '-o', CTL_PATH, '-o', 'ControlPersist=10m'];
 // Non-interactive remote shells often miss ~/.local/bin etc. in PATH
-const RPATH = 'export PATH=$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/bin:/usr/local/bin:$PATH';
+const RPATH = 'export PATH=$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.npm-global/bin:$HOME/bin:/usr/local/bin:$PATH';
 
 // Remote: ssh -t with a reverse forward (-R) so hooks on the server reach the hub on this machine.
 // The remote command is built with sq()/sqPath() and then quoted once more for the local shell,
@@ -205,7 +206,7 @@ function sshLine(s, os = 'posix') {
   if (!validHost(s.host)) throw new Error(`invalid ssh host: ${s.host}`);
   if (os === 'windows') {
     // PowerShell, no tmux (Windows has none): the session ends when the connection does.
-    const remote = WinSsh.psInteractive(WinSsh.sessionScript({ id: s.id, port: HOOK_PORT, cwd: s.cwd, agent: s.agent, model: s.model, command: s.command, resume: s.resume }));
+    const remote = WinSsh.psInteractive(WinSsh.sessionScript({ id: s.id, port: HOOK_PORT, cwd: s.cwd, agent: s.agent, model: s.model, command: s.command, resume: s.resume, run: Agents.get(s.agent)?.run }));
     const opts = ['-t', '-o', 'ServerAliveInterval=30', ...CTL, '-R', `${HOOK_PORT}:127.0.0.1:${HOOK_PORT}`].join(' ');
     return `ssh ${opts} -- ${sq(s.host)} ${sq(remote)}`;
   }
@@ -235,6 +236,7 @@ function sshLine(s, os = 'posix') {
 const PROBE = String.raw`
 export PATH=$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH
 echo "@INFO|$(id -un)|$(hostname)|$(command -v tmux)|$(command -v claude)|$(command -v codex)|$(command -v agy)|$(command -v curl)|$(command -v ollama)"
+for c in gemini opencode cursor-agent muse; do command -v $c >/dev/null 2>&1 && echo "@HAS|$c"; done
 command -v ollama >/dev/null && echo "@OL|$(ollama list 2>/dev/null | awk 'NR>1{print $1}' | grep -viE 'embed|bge-|minilm' | tr '\n' ',')"
 tmux ls -F '@S|#{session_name}|#{session_attached}|#{pane_current_command}|#{pane_current_path}|#{session_activity}' 2>/dev/null
 pids=$(pgrep -u "$(id -u)" -f '(^|/)(claude|codex|agy)( |$)' 2>/dev/null)
@@ -291,6 +293,7 @@ async function probeAlias(alias) {
     const f = line.split('|');
     if (f[0] === '@INFO') Object.assign(r, { user: f[1], host: f[2], hasTmux: !!f[3], has: { claude: !!f[4], codex: !!f[5], agy: !!f[6], ollama: !!f[8] }, hasCurl: !!f[7], ollamaModels: [] });
     if (f[0] === '@OL') r.ollamaModels = (f[1] || '').split(',').filter(Boolean);
+    if (f[0] === '@HAS' && r.has) { const a = Agents.LIST.find(x => x.bin === f[1]); if (a) r.has[a.id] = true; }
     if (f[0] === '@R') (r.convos ||= []).push({ cwd: f[1], id: f[2], mtime: Number(f[3]) * 1000, title: f.slice(4).join('|') });
     if (f[0] === '@S') r.tmux.push({ name: f[1], attached: Number(f[2]), cmd: f[3], cwd: f[4], activity: Number(f[5]) });
     if (f[0] === '@P') r.procs.push({ pid: f[1], tty: f[2], etime: f[3], inTmux: f[4] === '1', cwd: f[5], args: f.slice(6).join('|') });
@@ -566,6 +569,23 @@ ipcMain.handle('remote:kill', (_e, { host, pid }) => new Promise(res => {
     : require('child_process').execFile('ssh', ['-o', 'BatchMode=yes', ...CTL, '--', host, `kill ${pid}`], { timeout: 10000 }, err => res(!err)));
 }));
 ipcMain.handle('ssh:os', (_e, alias) => detectOs(alias));
+
+// ---------- agents & accounts (this machine) ----------
+// For each known agent: is it installed, and does its own CLI say it is signed in?
+const sh = (cmd, timeout = 20000) => new Promise(res => require('child_process').execFile(SHELL, ['-l', '-c', cmd], { timeout, maxBuffer: 1 << 20 },
+  (err, out, errOut) => res({ code: err ? (err.code ?? 1) : 0, out: String(out) + String(errOut) })));
+ipcMain.handle('accounts:status', () => Promise.all(Agents.LIST.map(async a => {
+  const where = (await sh(`command -v ${a.bin}`, 8000)).out.trim().split('\n').filter(l => l.startsWith('/')).pop() || '';
+  const r = { id: a.id, installed: !!where, path: where.replace(os.homedir(), '~'), state: 'unknown' };
+  if (!where) return r;
+  if (a.id === 'ollama') { r.state = (await collab.ollamaModels('local')).ok ? 'running' : 'stopped'; return r; }
+  if (!a.status) return r;
+  const s = await sh(`command ${a.status}`);
+  r.state = a.ok(s.out) ? 'in' : 'out';
+  r.weak = !!a.weak;                       // a credentials file exists; the token may still have expired
+  if (a.note) Object.assign(r, a.note(s.out));
+  return r;
+})));
 // Command for a local terminal that installs this Mac's public key on a server (the user types the password there).
 ipcMain.handle('ssh:keysetup', async (_e, alias) => {
   if (!validHost(alias)) return null;
