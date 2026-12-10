@@ -304,13 +304,33 @@ ipcMain.handle('ollama:start', (_e, where) => collab.startOllama(where));
 let usage = null;
 
 // ---------- self-update (git installs) ----------
-let updater = null, lastUpdate = null;
+let updater = null, lastUpdate = null, installed = null;
 async function checkForUpdate() {
-  lastUpdate = await updater.check();
+  // An update that is installed but not yet running stays "ready" until the next launch.
+  lastUpdate = installed ? { state: 'ready', ...installed } : await updater.check();
   win?.webContents.send('update:status', lastUpdate);
   return lastUpdate;
 }
+function restartApp() {
+  // Local ptys end with the app; server sessions keep running in tmux and reattach after the restart.
+  for (const id of [...ptys.keys()]) stopPty(id);
+  collab?.dispose();
+  app.relaunch();
+  app.exit(0);
+}
 ipcMain.handle('update:check', () => checkForUpdate());
+ipcMain.handle('update:last', () => lastUpdate);
+// Install now, keep running: the new code is used the next time Agent Hub starts.
+ipcMain.handle('update:install', async () => {
+  win?.webContents.send('update:status', { state: 'updating' });
+  const r = await updater.apply();
+  if (!r.ok) { lastUpdate = { ...(lastUpdate || {}), state: 'failed', error: r.error }; win?.webContents.send('update:status', lastUpdate); return r; }
+  installed = { from: r.from, to: r.to };
+  lastUpdate = { state: 'ready', ...installed };
+  win?.webContents.send('update:status', lastUpdate);
+  return r;
+});
+ipcMain.handle('update:restart', () => { setTimeout(restartApp, 300); return true; });
 
 // ---------- about / menu ----------
 const PKG = require('./package.json');
@@ -359,21 +379,6 @@ function buildMenu() {
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
-ipcMain.handle('update:last', () => lastUpdate);
-ipcMain.handle('update:apply', async () => {
-  win?.webContents.send('update:status', { state: 'updating' });
-  const r = await updater.apply();
-  if (!r.ok) { win?.webContents.send('update:status', { ...(lastUpdate || {}), state: 'failed', error: r.error }); return r; }
-  win?.webContents.send('update:status', { state: 'restarting', ...r });
-  // Local ptys end with the app; server sessions keep running in tmux and reattach after the restart.
-  setTimeout(() => {
-    for (const id of [...ptys.keys()]) stopPty(id);
-    collab?.dispose();
-    app.relaunch();
-    app.exit(0);
-  }, 600);
-  return r;
-});
 ipcMain.handle('usage:probe', (_e, targets) => Promise.all(targets.map(tg => usage.probe(tg))));
 
 function notify(id, title, body) {
