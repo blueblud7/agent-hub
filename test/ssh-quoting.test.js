@@ -12,7 +12,7 @@ const { execFileSync } = require('child_process');
 // Load main.js without Electron or native modules.
 function loadMain() {
   const stubs = {
-    electron: { app: { whenReady: () => ({ then() {} }), on() {}, getPath: () => os.tmpdir(), setPath() {}, setName() {} }, BrowserWindow: function () {}, ipcMain: { handle() {}, on() {} }, Notification: {}, Menu: {}, shell: {} },
+    electron: { app: { whenReady: () => ({ then() {} }), on() {}, getPath: () => os.tmpdir(), setPath() {}, setName() {}, requestSingleInstanceLock: () => true, isPackaged: false }, BrowserWindow: function () {}, ipcMain: { handle() {}, on() {} }, Notification: {}, Menu: {}, shell: {} },
     'node-pty': {}, '@xterm/headless': { Terminal: function () {} },
   };
   const orig = Module._load;
