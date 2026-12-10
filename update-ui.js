@@ -1,0 +1,36 @@
+// Agent Hub — "update available" banner (git installs). Logic lives in updater.js (main process).
+let updateState = null;
+const dismissedKey = 'update-dismissed';
+
+function renderUpdate() {
+  const box = $('#update-banner'), foot = $('#update-check');
+  const s = updateState || {};
+  foot.textContent = s.state === 'current' ? `✓ ${s.current}` : s.state === 'available' ? `⬆ ${s.current}` : '⟳';
+  foot.title = s.state === 'current' ? t('Up to date — click to check again') : s.state === 'error' ? t('Update check failed: {e}', { e: s.error }) :
+    s.state === 'unsupported' ? t('Updates work for git installs only') : t('Check for updates');
+  const newest = s.commits?.[0]?.sha;
+  let dismissed = '';
+  try { dismissed = localStorage.getItem(dismissedKey) || ''; } catch {}
+  const show = ['available', 'updating', 'restarting', 'failed'].includes(s.state) && !(s.state === 'available' && newest && dismissed === newest);
+  box.hidden = !show;
+  if (!show) return;
+  if (s.state === 'updating') { box.innerHTML = `<div class="up-title">⏳ ${esc(t('Updating…'))}</div><div class="muted small">git pull · npm install</div>`; return; }
+  if (s.state === 'restarting') { box.innerHTML = `<div class="up-title">✅ ${esc(t('Updated {a} → {b}. Restarting…', { a: s.from, b: s.to }))}</div>`; return; }
+  const blocked = s.dirty ? t('The install folder has local changes; commit or stash them first.') : s.ahead ? t('The install folder has commits that are not on GitHub.') : '';
+  box.innerHTML = `
+    <div class="up-title">⬆ ${esc(t('Update available'))} <span class="muted">· ${esc(t('{n} change(s)', { n: s.behind }))}</span></div>
+    <ul class="up-list">${(s.commits || []).slice(0, 5).map(c => `<li title="${esc(c.sha)}">${esc(c.subject)}</li>`).join('')}${s.behind > 5 ? `<li class="muted">${esc(t('…and {n} more', { n: s.behind - 5 }))}</li>` : ''}</ul>
+    ${s.state === 'failed' ? `<div class="err small">${esc(t('Update failed: {e}', { e: s.error }))}</div>` : ''}
+    ${blocked ? `<div class="muted small">${esc(blocked)}</div>` : ''}
+    <div class="up-actions">
+      <button class="primary sm" id="up-apply" ${blocked ? 'disabled' : ''}>${esc(t('Update & restart'))}</button>
+      <button class="sm ghost" id="up-later">${esc(t('Later'))}</button>
+    </div>
+    <div class="muted small">${esc(t('Server sessions keep running in tmux and reattach after the restart.'))}</div>`;
+  $('#up-apply').onclick = () => window.hub.updateApply();
+  $('#up-later').onclick = () => { try { localStorage.setItem(dismissedKey, newest || ''); } catch {} renderUpdate(); };
+}
+
+window.hub.on('update:status', s => { updateState = s; renderUpdate(); });
+$('#update-check').onclick = async () => { $('#update-check').textContent = '…'; try { localStorage.removeItem(dismissedKey); } catch {} updateState = await window.hub.updateCheck(); renderUpdate(); };
+window.hub.updateLast().then(s => { if (s) { updateState = s; renderUpdate(); } });

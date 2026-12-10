@@ -8,6 +8,7 @@ const http = require('http');
 const pty = require('node-pty');
 const createCollab = require('./collab');
 const createUsage = require('./usage');
+const createUpdater = require('./updater');
 
 const HOOK_PORT = Number(process.env.AGENT_HUB_PORT || 47777);
 const SHELL = process.env.SHELL || '/bin/zsh';
@@ -301,6 +302,30 @@ ipcMain.handle('room:clear', (_e, cfg) => collab.clear(cfg));
 ipcMain.handle('ollama:models', (_e, where) => collab.ollamaModels(where));
 ipcMain.handle('ollama:start', (_e, where) => collab.startOllama(where));
 let usage = null;
+
+// ---------- self-update (git installs) ----------
+let updater = null, lastUpdate = null;
+async function checkForUpdate() {
+  lastUpdate = await updater.check();
+  win?.webContents.send('update:status', lastUpdate);
+  return lastUpdate;
+}
+ipcMain.handle('update:check', () => checkForUpdate());
+ipcMain.handle('update:last', () => lastUpdate);
+ipcMain.handle('update:apply', async () => {
+  win?.webContents.send('update:status', { state: 'updating' });
+  const r = await updater.apply();
+  if (!r.ok) { win?.webContents.send('update:status', { ...(lastUpdate || {}), state: 'failed', error: r.error }); return r; }
+  win?.webContents.send('update:status', { state: 'restarting', ...r });
+  // Local ptys end with the app; server sessions keep running in tmux and reattach after the restart.
+  setTimeout(() => {
+    for (const id of [...ptys.keys()]) stopPty(id);
+    collab?.dispose();
+    app.relaunch();
+    app.exit(0);
+  }, 600);
+  return r;
+});
 ipcMain.handle('usage:probe', (_e, targets) => Promise.all(targets.map(tg => usage.probe(tg))));
 
 function notify(id, title, body) {
@@ -492,6 +517,11 @@ app.whenReady().then(() => {
     shell: SHELL, ctl: CTL, sshF: SSH_F, rpath: RPATH, dataDir: app.getPath('userData'),
   });
   usage = createUsage({ shell: SHELL, ctl: CTL, rpath: RPATH });
+  updater = createUpdater({ dir: __dirname, shell: SHELL });
+  if (!process.env.AGENT_HUB_NO_UPDATE_CHECK) {
+    setTimeout(checkForUpdate, 8000);
+    setInterval(checkForUpdate, 6 * 3600 * 1000).unref?.();
+  }
   startHookServer();
   createWindow();
   app.on('activate', () => { if (!win) createWindow(); });
