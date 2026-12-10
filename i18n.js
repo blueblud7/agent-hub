@@ -253,6 +253,13 @@ const I18N = {
     'Connections': '연결', 'Installed agents and their sign-in state': '설치된 에이전트와 로그인 상태', 'Hook port': '훅 포트', 'Local port agents report their state to': '에이전트가 상태를 보내는 로컬 포트',
     'Updates': '업데이트', 'Check for updates automatically': '업데이트 자동 확인', 'Help': '도움말', 'About': '정보', 'On': '켜짐', 'Off': '꺼짐',
     'built app: update with git pull && npm run build': '빌드된 앱: git pull && npm run build 로 업데이트',
+    'Remove from ssh config': 'ssh 설정에서 삭제', 'Save changes': '변경 저장',
+    'Remove "{n}" from ~/.ssh/config?': '~/.ssh/config 에서 "{n}"을(를) 삭제할까요?',
+    '{n} session(s) here use it and will stop connecting.': '이 서버를 쓰는 세션 {n}개가 더는 연결되지 않아요.',
+    'A backup is saved as config.agenthub-bak.': '백업은 config.agenthub-bak 으로 저장돼요.',
+    'not found in your ssh config': 'ssh 설정에서 찾지 못했어요',
+    'If the server is up, macOS may be blocking Agent Hub from the local network: allow it under Privacy & Security → Local Network, then try again.': '서버가 켜져 있다면 macOS가 Agent Hub의 로컬 네트워크 접근을 막고 있을 수 있어요. 개인정보 보호 및 보안 → 로컬 네트워크에서 허용한 뒤 다시 시도하세요.',
+    'Open Local Network settings': '로컬 네트워크 설정 열기',
     // ollama
     'Model': '모델',
     'Models': '모델',

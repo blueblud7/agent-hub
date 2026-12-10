@@ -54,6 +54,18 @@ function addSshHost(opts) {
   return { ok: true, alias: r.alias, hosts: sshHosts() };
 }
 
+// Edit or remove an entry (backup first). `fields` = null removes it.
+function changeSshHost(alias, fields) {
+  const text = fs.readFileSync(SSH_CONFIG, 'utf8');
+  const r = fields ? SshConfig.updateHost(text, alias, fields, sshHosts()) : { text: SshConfig.removeHost(text, alias) };
+  if (r.error) return { ok: false, error: r.error };
+  if (r.text == null) return { ok: false, error: 'not found in your ssh config' };
+  fs.copyFileSync(SSH_CONFIG, `${SSH_CONFIG}.agenthub-bak`);
+  fs.writeFileSync(SSH_CONFIG, r.text, { mode: 0o600 });
+  osCache.delete(alias);
+  return { ok: true, alias: r.alias || alias, hosts: sshHosts() };
+}
+
 // Can we log in with a key? New servers' host keys are accepted on first use (accept-new).
 function testSshHost(alias) {
   return new Promise(res => {
@@ -644,6 +656,10 @@ ipcMain.handle('ssh:passwordlogin', (_e, alias) => validHost(alias)
   ? `ssh -M ${[...SSH_F, '-o', CTL_PATH, '-o', 'ControlPersist=4h'].join(' ')} -- ${sq(alias)} exit && echo && echo "✅ Connected. Agent Hub can use this connection for 4 hours — go back to Discover servers."`
   : null);
 ipcMain.handle('ssh:add', (_e, opts) => { try { return addSshHost(opts); } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcMain.handle('ssh:update', (_e, { alias, fields }) => { try { return changeSshHost(alias, fields); } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcMain.handle('ssh:remove', (_e, alias) => { try { return changeSshHost(alias, null); } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+// macOS asks once per app whether it may reach devices on the local network; without it LAN hosts fail with "No route to host".
+ipcMain.on('open:localnetwork', () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork'));
 ipcMain.handle('ssh:test', (_e, alias) => testSshHost(alias));
 ipcMain.handle('ssh:hosts', () => sshHosts());
 ipcMain.handle('remote:probe', async (_e, hostname) => {

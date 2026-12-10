@@ -744,28 +744,35 @@ async function openPasswordLogin(alias) {
 // ---------- add a server ----------
 const srvVals = () => Object.fromEntries([...document.querySelectorAll('#srv-form [data-k]')].map(i => [i.dataset.k, i.value.trim()]));
 function srvPreview() {
-  const r = SshConfig.hostBlock(srvVals(), hosts);
+  const r = SshConfig.hostBlock(srvVals(), hosts.filter(h => h.alias !== srvEditing));
   $('#srv-preview').textContent = r.block ? r.block.trim() : '';
   $('#srv-msg').textContent = r.error && srvVals().alias ? t(r.error) : '';
   $('#srv-save').disabled = !r.block;
 }
 document.querySelectorAll('#srv-form [data-k]').forEach(i => i.addEventListener('input', srvPreview));
-$('#srv-add-btn').onclick = () => {
+let srvEditing = null;     // alias being edited, or null when adding
+const refreshHostList = () => { $('#hosts').innerHTML = hosts.map(h => `<option value="${esc(h.alias)}">${esc(h.user)}@${esc(h.hostname)}</option>`).join(''); };
+function openServerForm(alias) {
   const f = $('#srv-form');
-  f.hidden = !f.hidden;
-  if (!f.hidden) {
-    f.querySelectorAll('[data-k]').forEach(i => (i.value = ''));
-    f.querySelector('[data-k="user"]').value = hosts[0]?.user || '';
-    srvPreview(); f.querySelector('[data-k="alias"]').focus();
-  }
-};
+  srvEditing = alias || null;
+  f.hidden = false;
+  const h = alias ? hosts.find(x => x.alias === alias) : null;
+  const vals = h ? { alias: h.alias, hostname: h.hostname, user: h.user, port: h.port && h.port !== 22 ? h.port : '', identityFile: h.identityFile || '' } : { user: hosts[0]?.user || '' };
+  f.querySelectorAll('[data-k]').forEach(i => (i.value = vals[i.dataset.k] ?? ''));
+  $('#srv-save').textContent = t(srvEditing ? 'Save changes' : 'Add to ~/.ssh/config');
+  srvPreview(); f.querySelector('[data-k="alias"]').focus(); f.scrollIntoView({ block: 'nearest' });
+}
+$('#srv-add-btn').onclick = () => { const f = $('#srv-form'); if (!f.hidden && !srvEditing) { f.hidden = true; return; } openServerForm(null); };
 $('#srv-cancel').onclick = () => { $('#srv-form').hidden = true; };
 $('#srv-save').onclick = async () => {
   const msg = $('#srv-msg');
-  const r = await window.hub.sshAdd(srvVals());
+  const was = srvEditing;
+  const r = was ? await window.hub.sshUpdate(was, srvVals()) : await window.hub.sshAdd(srvVals());
   if (!r.ok) { msg.textContent = t(r.error); return; }
   hosts = r.hosts;
-  $('#hosts').innerHTML = hosts.map(h => `<option value="${esc(h.alias)}">${esc(h.user)}@${esc(h.hostname)}</option>`).join('');
+  if (was && was !== r.alias) { sessions.forEach(s => { if (s.kind === 'ssh' && s.host === was) s.host = r.alias; }); persist(); render(); }   // sessions follow a rename
+  srvEditing = null;
+  refreshHostList();
   renderServerButtons();
   $('#srv-form').hidden = true;
   const added = hosts.find(h => h.alias === r.alias);
@@ -793,10 +800,25 @@ async function probe(hn) {
   for (const r of results) {
     const sec = el('section', 'acct');
     const tools = r.ok ? (r.os === 'windows' ? '<span class="tool on">windows</span>' : '') + ['claude', 'codex', 'agy', 'ollama'].map(a => `<span class="tool ${r.has?.[a] ? 'on' : ''}">${a}</span>`).join('') + ['gemini', 'opencode', 'cursor', 'muse'].filter(a => r.has?.[a]).map(a => `<span class="tool on">${a}</span>`).join('') + `<span class="tool ${r.hasTmux ? 'on' : ''}">tmux</span>` : '';
-    sec.innerHTML = `<div class="acct-head"><b>${esc(r.alias)}</b><span class="muted">${esc(r.user || '')}@${esc(hn)}</span>${tools}<span class="spacer"></span>
+    sec.innerHTML = `<div class="acct-head"><b>${esc(r.alias)}</b><button type="button" class="ic" data-srv="edit" title="${esc(tr('Edit'))}">✎</button><button type="button" class="ic" data-srv="del" title="${esc(tr('Remove from ssh config'))}">🗑</button><span class="muted">${esc(r.user || '')}@${esc(hn)}</span>${tools}<span class="spacer"></span>
       ${r.ok ? `<span class="new-btns">${t('New:')} ${['claude', 'codex', 'agy', 'gemini', 'opencode', 'cursor', 'muse', 'shell'].filter(a => a === 'shell' || r.has?.[a]).map(a => `<button type="button" data-new="${a}">${AGENT_LABEL[a]}</button>`).join('')}</span>` : ''}</div>`;
+    sec.querySelector('[data-srv="edit"]').onclick = () => openServerForm(r.alias);
+    sec.querySelector('[data-srv="del"]').onclick = async () => {
+      const used = sessions.filter(s => s.kind === 'ssh' && s.host === r.alias).length;
+      if (!confirm(t('Remove "{n}" from ~/.ssh/config?', { n: r.alias }) + (used ? '\n' + t('{n} session(s) here use it and will stop connecting.', { n: used }) : '') + '\n' + t('A backup is saved as config.agenthub-bak.'))) return;
+      const x = await window.hub.sshRemove(r.alias);
+      if (!x.ok) return alert(t(x.error));
+      hosts = x.hosts; refreshHostList(); renderServerButtons();
+      hosts.some(h => h.hostname === hn) ? probe(hn) : openDiscovery();
+    };
     if (!r.ok) {
       const err = el('div', 'err', esc(t('Connection failed: {e}', { e: r.error })));
+      if (/No route to host/i.test(r.error)) {
+        const tip = el('div', 'acct-fix');
+        tip.innerHTML = `<span class="muted small">${esc(t('If the server is up, macOS may be blocking Agent Hub from the local network: allow it under Privacy & Security → Local Network, then try again.'))}</span><button class="sm">${esc(t('Open Local Network settings'))}</button>`;
+        tip.querySelector('button').onclick = () => window.hub.openLocalNetwork();
+        err.appendChild(tip);
+      }
       if (SshConfig.classifyError(r.error) === 'auth') {
         const btns = el('div', 'acct-fix');
         btns.innerHTML = `<button class="primary sm">${esc(t('Set up key login'))}</button><button class="sm">${esc(t('Log in with password'))}</button>
