@@ -106,6 +106,12 @@ Password-only accounts: **Log in with password** opens a terminal for a one-time
 - Rooms: only the builder can write files, only with "Allow edits"; it may run test runners (`pytest`, `npm test`, `go test`, …) but no other shell commands. Everyone else is read-only.
 - Agent Hub never answers folder-trust prompts on its own and never touches your agent credentials.
 
+## Build an app
+```bash
+npm run build      # → dist/Agent Hub-darwin-arm64/Agent Hub.app (drag it to Applications)
+```
+The built app and `npm start` share sessions and settings. It is unsigned (for your own machine) and has no self-update: pull and build again to update it.
+
 ## Updating
 Agent Hub checks GitHub on start and every 6 hours. When there are new commits, a banner at the top of the sidebar lists them. **Install update** fast-forwards the install (`git pull --ff-only`) and runs `npm install` only if dependencies changed, while the app keeps running; the new version applies the next time you open Agent Hub, or right away with **Restart now**. Server sessions keep running in tmux across restarts. If you edited files in the install folder, the update waits until you commit or stash them. The ⟳ button in the sidebar footer checks right away.
 

@@ -12,6 +12,7 @@ module.exports = function createUpdater({ dir, shell }) {
     execFile('git', ['-C', dir, ...args], { timeout, maxBuffer: 4 << 20 }, (err, out, errOut) =>
       err ? rej(new Error(String(errOut || err.message).trim().split('\n').pop())) : res(String(out).trim())));
 
+  // The built .app has no .git: updates there mean pulling the source and running `npm run build` again.
   const isGitInstall = () => fs.existsSync(path.join(dir, '.git'));
 
   async function check() {

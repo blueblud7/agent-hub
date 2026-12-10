@@ -246,6 +246,13 @@ const I18N = {
     'Works anywhere your phone is on the same Tailscale network.': '휴대폰이 같은 Tailscale 네트워크에 있으면 어디서든 돼요.',
     'Works while your phone is on the same Wi-Fi.': '휴대폰이 같은 Wi-Fi에 있을 때 돼요.',
     'No network address found.': '네트워크 주소를 찾지 못했어요.',
+    'Settings': '설정', 'General': '일반', 'Language': '언어', 'Terminal text size': '터미널 글자 크기', 'Attention': '알림',
+    'Auto-follow': '자동 전환', 'Desktop notifications': '데스크톱 알림', 'When a session needs input or finishes a long task': '세션이 입력을 기다리거나 긴 작업을 끝냈을 때',
+    'Keep server sessions in tmux by default': '서버 세션을 기본으로 tmux에 유지', 'They keep running when you close Agent Hub and reattach later': 'Agent Hub를 닫아도 계속 돌고, 나중에 다시 붙어요',
+    'New local sessions start in a git worktree': '새 로컬 세션을 git worktree에서 시작', 'Each task gets its own branch when the folder is a repository': '폴더가 저장소면 작업마다 자기 브랜치를 써요',
+    'Connections': '연결', 'Installed agents and their sign-in state': '설치된 에이전트와 로그인 상태', 'Hook port': '훅 포트', 'Local port agents report their state to': '에이전트가 상태를 보내는 로컬 포트',
+    'Updates': '업데이트', 'Check for updates automatically': '업데이트 자동 확인', 'Help': '도움말', 'About': '정보', 'On': '켜짐', 'Off': '꺼짐',
+    'built app: update with git pull && npm run build': '빌드된 앱: git pull && npm run build 로 업데이트',
     // ollama
     'Model': '모델',
     'Models': '모델',

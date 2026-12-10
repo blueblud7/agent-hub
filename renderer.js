@@ -42,6 +42,7 @@ function detailText(d) {
   return t(d);
 }
 
+const SETTINGS = { fontSize: 12.5, notifications: true, tmuxDefault: true, worktreeDefault: false, autoUpdateCheck: true };
 let sessions = [];
 let hosts = [];          // [{ alias, hostname, user }]
 const hostOf = alias => hosts.find(h => h.alias === alias);
@@ -65,11 +66,12 @@ const isTerm = s => s.kind === 'local' || s.kind === 'ssh';
   // restore saved sessions only after rooms.js / usage-ui.js have loaded
   if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r));
   const info = await window.hub.init();
+  Object.assign(SETTINGS, info.settings);
   sessions = info.sessions;
   hosts = info.hosts;
   $('#hosts').innerHTML = hosts.map(h => `<option value="${esc(h.alias)}">${esc(h.user)}@${esc(h.hostname)}</option>`).join('');
   $('#f-theme').innerHTML = `<option value="">${esc(t('Agent default'))}</option>` + Object.entries(THEMES).map(([k, t]) => `<option value="${k}">${esc(t.label)}</option>`).join('');
-  $('#foot').textContent = `hook :${info.port}`;
+  $('#foot').textContent = `127.0.0.1:${info.port}`;
   for (const s of sessions) createTile(s, { autostart: false });
   focusedId = sessions[0]?.id || null;
   $('#auto-follow').checked = autoFollow;
@@ -102,7 +104,7 @@ function createTile(s, { autostart }) {
 
   if (isTerm(s)) {
     const term = new Terminal({
-      fontFamily: '"SF Mono", Menlo, "D2Coding", monospace', fontSize: 12.5, lineHeight: 1.15,
+      fontFamily: '"SF Mono", Menlo, "D2Coding", monospace', fontSize: SETTINGS.fontSize, lineHeight: 1.15,
       cursorBlink: true, allowProposedApi: true, scrollback: 5000, macOptionIsMeta: true,
       theme: themeOf(s).term,
     });
@@ -616,6 +618,7 @@ let editingId = null;
 function setLabel(el, key) { el.dataset.i18n = key; el.textContent = t(key); }
 function openDialog(existing) {
   form.reset();
+  form.tmux.checked = SETTINGS.tmuxDefault; form.worktree.checked = SETTINGS.worktreeDefault;
   editingId = existing?.id || null;
   kind = existing?.kind || 'local';
   form.querySelectorAll('#kind-seg button').forEach(b => (b.disabled = !!existing && b.dataset.kind !== kind));

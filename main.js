@@ -393,7 +393,7 @@ const LINKS = {
 function commitOf() {
   try { return require('child_process').execFileSync('git', ['-C', __dirname, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', timeout: 3000 }).trim(); } catch { return ''; }
 }
-ipcMain.handle('app:about', () => ({ name: PKG.productName, version: PKG.version, commit: commitOf(), electron: process.versions.electron, node: process.versions.node, links: LINKS }));
+ipcMain.handle('app:about', () => ({ packaged: app.isPackaged, name: PKG.productName, version: PKG.version, commit: commitOf(), electron: process.versions.electron, node: process.versions.node, links: LINKS }));
 // only our own links leave the app
 ipcMain.on('open:link', (_e, key) => { if (LINKS[key]) shell.openExternal(LINKS[key]); });
 
@@ -404,6 +404,7 @@ function buildMenu() {
       label: PKG.productName,
       submenu: [
         { label: `About ${PKG.productName}`, click: send('show:about') },
+        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: send('show:settings') },
         { label: 'Check for Updates…', click: () => { win?.show(); checkForUpdate(); } },
         { type: 'separator' }, { role: 'services' }, { type: 'separator' },
         { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
@@ -433,7 +434,7 @@ ipcMain.handle('usage:probe', (_e, targets) => Promise.all(targets.map(async tg 
     : usage.probe(tg))));
 
 function notify(id, title, body) {
-  if (!Notification.isSupported()) return;
+  if (!Notification.isSupported() || !getSettings().notifications) return;
   if (win?.isFocused() && win?.webContents && meta.get(id)?.focused) return;
   const n = new Notification({ title, body, silent: false });
   n.on('click', () => { win?.show(); win?.focus(); win?.webContents.send('focus-session', id); });
@@ -561,7 +562,22 @@ function stopPty(id) {
 }
 
 // ---------- IPC ----------
-ipcMain.handle('init', () => ({ sessions: loadSessions(), hosts: sshHosts(), port: HOOK_PORT, home: os.homedir() }));
+// ---------- settings ----------
+const SETTING_DEFAULTS = { fontSize: 12.5, notifications: true, tmuxDefault: true, worktreeDefault: false, autoUpdateCheck: true };
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+let settings = null;
+function getSettings() {
+  if (!settings) { settings = { ...SETTING_DEFAULTS }; try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); } catch {} }
+  return settings;
+}
+ipcMain.handle('settings:set', (_e, { key, value }) => {
+  if (!(key in SETTING_DEFAULTS) || typeof value !== typeof SETTING_DEFAULTS[key]) return false;
+  getSettings()[key] = value;
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+  fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
+  return true;
+});
+ipcMain.handle('init', () => ({ sessions: loadSessions(), hosts: sshHosts(), port: HOOK_PORT, home: os.homedir(), settings: getSettings() }));
 // Scan every account configured for the same server (HostName) in parallel
 // Stop a process the user chose in server discovery (their own account; pid must be numeric).
 ipcMain.handle('remote:kill', (_e, { host, pid }) => new Promise(res => {
@@ -669,7 +685,18 @@ function createWindow() {
 }
 
 // Separate profile for tests or a second instance (keeps session lists apart)
-if (process.env.AGENT_HUB_USERDATA) app.setPath('userData', process.env.AGENT_HUB_USERDATA);
+// One data folder for every way of running (npm start or the built app), so sessions and settings follow.
+app.setPath('userData', process.env.AGENT_HUB_USERDATA || path.join(app.getPath('appData'), 'agent-hub'));
+
+// A built app started from Finder gets a minimal PATH (no Homebrew, no ~/.local/bin), so tools like
+// `gh` or `ollama` would not be found. Take PATH from the user's login shell once at startup.
+if (app.isPackaged) {
+  try {
+    // -i as well: many tools add themselves to PATH in ~/.zshrc; take the last line in case rc files print
+    const p = require('child_process').execFileSync(SHELL, ['-l', '-i', '-c', 'printf "\\n%s" "$PATH"'], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').pop();
+    if (p.startsWith('/') && p.includes(':')) process.env.PATH = p;
+  } catch {}
+}
 
 app.setName('Agent Hub');
 app.whenReady().then(() => {
@@ -690,8 +717,8 @@ app.whenReady().then(() => {
     answer: msg => win ? win.webContents.executeJavaScript(`mobileAnswer(${JSON.stringify(msg)})`) : Promise.resolve(),
   });
   if (!process.env.AGENT_HUB_NO_UPDATE_CHECK) {
-    setTimeout(checkForUpdate, 8000);
-    setInterval(checkForUpdate, 6 * 3600 * 1000).unref?.();
+    setTimeout(() => { if (getSettings().autoUpdateCheck) checkForUpdate(); }, 8000);
+    setInterval(() => { if (getSettings().autoUpdateCheck) checkForUpdate(); }, 6 * 3600 * 1000).unref?.();
   }
   startHookServer();
   createWindow();

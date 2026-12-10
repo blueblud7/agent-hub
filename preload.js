@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('hub', {
   mobileStatus: () => ipcRenderer.invoke('mobile:status'),
   mobileSet: on => ipcRenderer.invoke('mobile:set', on),
   mobileReset: () => ipcRenderer.invoke('mobile:reset'),
+  setSetting: (key, value) => ipcRenderer.invoke('settings:set', { key, value }),
   accounts: () => ipcRenderer.invoke('accounts:status'),
   sshOs: alias => ipcRenderer.invoke('ssh:os', alias),
   sshKeySetup: alias => ipcRenderer.invoke('ssh:keysetup', alias),

@@ -22,19 +22,13 @@
     </nav>
     <div id="update-banner" hidden></div>
     <div id="usage-panel"></div>
-    <label class="toggle" data-i18n-title="Jump to a session when it needs input (never while you are typing)">
-      <input type="checkbox" id="auto-follow"> <span data-i18n="⚡ Auto-follow">⚡ Auto-follow</span>
-    </label>
     <div class="layout-switch">
       <button data-layout="grid" class="active" data-i18n="▦ Grid">▦ Grid</button>
       <button data-layout="focus" data-i18n="▣ Focus">▣ Focus</button>
     </div>
     <div class="foot">
-      <span id="foot"></span>
+      <button id="settings-btn" class="nav"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-i18n="Settings">Settings</span></button>
       <button id="update-check" class="linkish" title="Check for updates">⟳</button>
-      <span class="lang-switch">
-        <button data-lang="en">EN</button><button data-lang="ko">한국어</button>
-      </span>
     </div>
   </aside>
 
@@ -182,6 +176,31 @@
     </form>
   </dialog>
 
+  <dialog id="settings">
+    <div class="disc-head"><h2 data-i18n="Settings">Settings</h2><span class="spacer"></span><button id="settings-close" class="sm" data-i18n="Close">Close</button></div>
+    <div class="set-group"><div class="set-label" data-i18n="General">General</div>
+      <div class="set-row"><div><b data-i18n="Language">Language</b></div><span class="lang-switch seg"><button data-lang="en">English</button><button data-lang="ko">한국어</button></span></div>
+      <div class="set-row"><div><b data-i18n="Terminal text size">Terminal text size</b></div><span class="stepper"><button id="font-dec">−</button><output id="font-val"></output><button id="font-inc">+</button></span></div>
+    </div>
+    <div class="set-group"><div class="set-label" data-i18n="Attention">Attention</div>
+      <label class="set-row"><div><b data-i18n="Auto-follow">Auto-follow</b><span data-i18n="Jump to a session when it needs input (never while you are typing)">Jump to a session when it needs input (never while you are typing)</span></div><input type="checkbox" id="auto-follow"></label>
+      <label class="set-row"><div><b data-i18n="Desktop notifications">Desktop notifications</b><span data-i18n="When a session needs input or finishes a long task">When a session needs input or finishes a long task</span></div><input type="checkbox" id="set-notify"></label>
+    </div>
+    <div class="set-group"><div class="set-label" data-i18n="Sessions">Sessions</div>
+      <label class="set-row"><div><b data-i18n="Keep server sessions in tmux by default">Keep server sessions in tmux by default</b><span data-i18n="They keep running when you close Agent Hub and reattach later">They keep running when you close Agent Hub and reattach later</span></div><input type="checkbox" id="set-tmux"></label>
+      <label class="set-row"><div><b data-i18n="New local sessions start in a git worktree">New local sessions start in a git worktree</b><span data-i18n="Each task gets its own branch when the folder is a repository">Each task gets its own branch when the folder is a repository</span></div><input type="checkbox" id="set-worktree"></label>
+    </div>
+    <div class="set-group"><div class="set-label" data-i18n="Connections">Connections</div>
+      <div class="set-row"><div><b data-i18n="Agents & accounts">Agents &amp; accounts</b><span data-i18n="Installed agents and their sign-in state">Installed agents and their sign-in state</span></div><button class="sm" id="set-open-acct" data-i18n="Open">Open</button></div>
+      <div class="set-row"><div><b data-i18n="Phone inbox">Phone inbox</b><span id="set-phone-state"></span></div><button class="sm" id="set-open-phone" data-i18n="Open">Open</button></div>
+      <div class="set-row"><div><b data-i18n="Hook port">Hook port</b><span data-i18n="Local port agents report their state to">Local port agents report their state to</span></div><code id="foot"></code></div>
+    </div>
+    <div class="set-group"><div class="set-label" data-i18n="Updates">Updates</div>
+      <label class="set-row"><div><b data-i18n="Check for updates automatically">Check for updates automatically</b><span id="set-version"></span></div><input type="checkbox" id="set-autoupdate"></label>
+      <div class="set-row"><div><b data-i18n="Help">Help</b></div><span class="set-links"><button class="sm" id="set-keys" data-i18n="Keyboard shortcuts">Keyboard shortcuts</button><button class="sm" id="set-about" data-i18n="About">About</button></span></div>
+    </div>
+  </dialog>
+
   <dialog id="phone">
     <div class="disc-head"><h2 data-i18n="Phone inbox">Phone inbox</h2><span class="spacer"></span><button id="phone-close" class="sm" data-i18n="Close">Close</button></div>
     <p class="muted" data-i18n="Answer inbox cards from your phone's browser: approve, pick an option, or type a reply. Your phone has to reach this Mac, on the same Wi-Fi or over Tailscale.">Answer inbox cards from your phone's browser: approve, pick an option, or type a reply. Your phone has to reach this Mac, on the same Wi-Fi or over Tailscale.</p>
@@ -254,5 +273,6 @@
   <script src="accounts-ui.js"></script>
   <script src="git-ui.js"></script>
   <script src="phone-ui.js"></script>
+  <script src="settings-ui.js"></script>
 </body>
 </html>
