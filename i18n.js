@@ -278,6 +278,8 @@ const I18N = {
     'same account in {n} places': '같은 계정 · {n}곳', 'unknown': '알 수 없음',
     'Artifact': '아티팩트',
     'API equiv.': 'API 환산', 'Estimate at API prices, reported by Claude Code. On a subscription plan this is not charged; it only shows how much usage the room consumed.': 'Claude Code가 알려 주는 API 요금 기준 추정치예요. 구독 요금제에서는 청구되지 않고, 룸이 사용량을 얼마나 썼는지 가늠하는 용도입니다.',
+    '🎭 Free talk': '🎭 자유 대화', 'Max turns': '최대 발언 수', 'character or stance (optional)': '캐릭터나 입장 (선택)', 'proposes to end': '마무리 제안', 'voice': '참가자',
+    'The agents run the conversation themselves: each one adds a piece and picks who goes next, until they agree it is done or the turn limit is reached. Give each a character if you like. You can drop in a message at any time.': '에이전트들이 스스로 대화를 이어 가요. 각자 한 부분을 보태고 다음 사람을 고르며, 끝났다고 합의하거나 최대 발언 수에 닿으면 멈춥니다. 원하면 참가자마다 캐릭터를 주세요. 중간에 언제든 한마디 넣을 수 있어요.',
     // ollama
     'Model': '모델',
     'Models': '모델',

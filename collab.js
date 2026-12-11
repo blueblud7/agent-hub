@@ -7,6 +7,7 @@
 //   roundtable : everyone answers → reads the others, critiques & revises (N rounds) → synthesizer merges
 //   build      : planner → builder (edits the workspace) → reviewer (APPROVED / CHANGES REQUESTED) loop
 //   chat       : group chat; the user (or an agent) @mentions who should answer next
+//   talk       : free talk; each speaker ends with NEXT: @Name (or NEXT: END) and the room runs on its own
 //
 // Only the builder may edit files, and only when the room allows edits. Everyone else is read-only.
 const { spawn, execFile } = require('child_process');
@@ -15,6 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
+const Talk = require('./lib/talk');
 const EMBED = /embed|bge-|minilm/i;
 const MAX_TRANSCRIPT = 14000;
 
@@ -254,13 +256,13 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
   }
 
   const who = p => `${p.name}${p.role && p.role !== 'member' ? ` (${p.role})` : ''}`;
-  function transcript(room, { exclude } = {}) {
+  function transcript(room, { exclude, max = MAX_TRANSCRIPT } = {}) {
     let out = '';
     for (let i = room.messages.length - 1; i >= 0; i--) {
       const m = room.messages[i];
       if (m.status === 'error' || m.kind === 'note' || m.id === exclude || !m.text) continue;
       const line = `[${m.from}${m.role && m.role !== 'member' && m.role !== 'user' ? ` · ${m.role}` : ''}]\n${m.text}\n\n`;
-      if (out.length + line.length > MAX_TRANSCRIPT) { out = '[…earlier messages omitted…]\n\n' + out; break; }
+      if (out.length + line.length > max) { out = '[…earlier messages omitted…]\n\n' + out; break; }
       out = line + out;
     }
     return out.trim();
@@ -273,6 +275,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
     builder: 'Implement the plan by editing files in the workspace. Keep changes minimal. Finish with a short summary of what you changed (file by file).',
     reviewer: 'Review the builder’s work against the task and plan. Your first line must be exactly "APPROVED" or "CHANGES REQUESTED". Then give concise, specific feedback.',
     member: 'Contribute where you add value. You may hand off by writing @Name of another participant.',
+    voice: 'This is a free conversation between the agents: build on what the others said, bring your own ideas, and disagree when you do. Speak only for yourself.',
   };
   function systemPrompt(room, p) {
     const roster = room.participants.map(x => `- ${who(x)}: ${x.kind}${x.model ? ' ' + x.model : ''}${x.host ? ' @' + x.host : ''}`).join('\n');
@@ -280,12 +283,13 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
       `You are "${p.name}", one of several AI agents collaborating in a room called "${room.name}", coordinated by Agent Hub.`,
       `Participants:\n${roster}`,
       `Your role: ${p.role || 'member'}. ${ROLE_TEXT[p.role] || ROLE_TEXT.member}${p.synth ? ' ' + ROLE_TEXT.synthesizer : ''}`,
+      p.persona ? `Your character in this room: ${String(p.persona).slice(0, 400)}. Stay in it.` : '',
       room.cwd && !p.host ? `Shared workspace folder: ${room.cwd}` : '',
       'Be concise and concrete. Answer in the same language as the task.',
     ].filter(Boolean).join('\n\n');
   }
 
-  async function speak(room, p, prompt) {
+  async function speak(room, p, prompt, { clean } = {}) {
     if (room.ctl?.stopped) throw new Error('stopped');
     const msg = addMsg(room, { from: p.name, pid: p.id, role: p.role, kind: 'agent', status: 'streaming', text: '' });
     let last = 0;
@@ -299,7 +303,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
       if (!ask) throw new Error(`no headless adapter for ${p.kind}`);
       if (p.host && p.kind !== 'ollama' && await detectOs(p.host) === 'windows') throw new Error('Windows servers can join rooms only with Ollama for now');
       const r = await ask(p, systemPrompt(room, p), prompt, h, room);
-      Object.assign(msg, { text: r.text, cost: r.cost, status: 'done' });
+      Object.assign(msg, { text: clean ? clean(r.text, msg) : r.text, cost: r.cost, status: 'done' });
       room.cost += r.cost || 0;
       return r.text;
     } catch (e) {
@@ -446,6 +450,43 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
     return last;
   }
 
+  // Free talk: the agents run the conversation themselves. Each turn ends with "NEXT: @Name" (who
+  // continues) or "NEXT: END". It stops at the turn limit, or when two speakers in a row say END.
+  async function talk(room) {
+    const ps = room.participants;
+    const N = Math.max(2, Math.min(40, Number(room.rounds) || 12));
+    const lastUser = [...room.messages].reverse().find(m => m.kind === 'user');
+    let p = ps.find(x => new RegExp('@' + x.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])', 'i').test(lastUser?.text || '')) || ps[0];
+    let endVotes = 0, failures = 0, turns = 0, why = `the limit of ${N} turns`;
+    const needEnd = Math.min(2, ps.length);
+    while (turns < N) {
+      turns++;
+      let parsed = null;
+      const others = ps.filter(x => x.id !== p.id).map(x => '@' + x.name).join(', ');
+      const prompt = `SETUP / TOPIC:\n${room.task}\n\nConversation so far:\n\n${transcript(room, { max: 40000 }) || '(nothing yet — you open)'}\n\n`
+        + `Turn ${turns} of at most ${N}. Continue as ${p.name}: add the next piece (a few paragraphs at most), move things forward, do not repeat or summarize what is already there.`
+        + ` Messages from "You" are the user steering the conversation: follow them.`
+        + `${turns >= N - 1 ? ' The turn limit is close: bring it to a close.' : ''}`
+        + `\n\nEnd with one last line, exactly "NEXT: @Name" to choose who continues (${others || 'nobody else'}), or "NEXT: END" if it is complete${endVotes ? ' (the previous speaker proposed to end; agree only if you do)' : ''}.`;
+      try {
+        await speak(room, p, prompt, { clean: (text, msg) => { parsed = Talk.parseNext(text, ps, p); if (parsed.end) msg.next = 'END'; else if (parsed.next) msg.next = parsed.next.name; return parsed.text || text; } });
+        failures = 0;
+      } catch (e) {
+        if (room.ctl.stopped) throw e;
+        if (++failures >= ps.length) throw new Error(`every participant failed in a row (last: ${String(e.message || e).slice(0, 120)})`);
+      }
+      if (parsed?.end) { if (++endVotes >= needEnd) { why = 'the agents agreed it was complete'; break; } } else endVotes = 0;
+      p = (parsed && !parsed.end && parsed.next) || Talk.after(ps, p);
+    }
+    let saved = '';
+    if (room.cwd && fs.existsSync(room.cwd)) {
+      try { const f = path.join(room.cwd, Talk.fileName(room.name)); fs.writeFileSync(f, Talk.toMarkdown(room)); saved = f; } catch {}
+    }
+    const note = `Ended after ${turns} turn${turns > 1 ? 's' : ''}: ${why}.${saved ? ` Saved to ${path.basename(saved)}.` : ''} Run again to continue, or write a message to steer it.`;
+    addMsg(room, { from: 'Agent Hub', kind: 'note', status: 'done', text: note });
+    return note;
+  }
+
   // ---------- public API ----------
   async function run(cfg, userText) {
     const room = getRoom(cfg);
@@ -462,6 +503,11 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
         const text = userText || room.task;
         addMsg(room, { from: 'You', role: 'user', kind: 'user', status: 'done', text });
         final = await chat(room, text);
+      } else if (room.mode === 'talk') {
+        // the transcript carries the conversation, so running again simply continues it
+        if (userText) addMsg(room, { from: 'You', role: 'user', kind: 'user', status: 'done', text: userText });
+        else if (!room.messages.some(m => m.kind === 'agent')) addMsg(room, { from: 'You', role: 'user', kind: 'user', status: 'done', text: room.task });
+        final = await talk(room);
       } else {
         if (userText) addMsg(room, { from: 'You', role: 'user', kind: 'user', status: 'done', text: userText });
         else addMsg(room, { from: 'You', role: 'user', kind: 'user', status: 'done', text: room.task });

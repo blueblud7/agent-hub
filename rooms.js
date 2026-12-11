@@ -1,13 +1,14 @@
 // Agent Hub — collaboration rooms (renderer side). The engine lives in collab.js (main process).
 const KIND_COLOR = { claude: '#d97757', codex: '#10a37f', agy: '#8ab4f8', cursor: '#b9bec9', ollama: '#d4d4d4' };
 const KIND_LABEL = { claude: 'Claude Code', codex: 'Codex', agy: 'agy', cursor: 'Cursor', ollama: 'Ollama' };
-const MODE_LABEL = { roundtable: '🗣 Roundtable', build: '🛠 Build loop', chat: '💬 Group chat' };
+const MODE_LABEL = { roundtable: '🗣 Roundtable', build: '🛠 Build loop', chat: '💬 Group chat', talk: '🎭 Free talk' };
 const MODE_HELP = {
   roundtable: 'Everyone answers on their own, then reads the others and revises. One participant (★) writes the final answer.',
   build: 'Planner writes a plan → builder edits the workspace → reviewers reply APPROVED or CHANGES REQUESTED. Repeats up to “Rounds” times.',
   chat: 'A group chat. Everyone replies in turn; @Name hands the turn to a specific agent.',
+  talk: 'The agents run the conversation themselves: each one adds a piece and picks who goes next, until they agree it is done or the turn limit is reached. Give each a character if you like. You can drop in a message at any time.',
 };
-const ROLES = { roundtable: ['debater'], build: ['planner', 'builder', 'reviewer'], chat: ['member'] };
+const ROLES = { roundtable: ['debater'], build: ['planner', 'builder', 'reviewer'], chat: ['member'], talk: ['voice'] };
 const roomMsgs = new Map();   // room id -> Map(msg id -> msg)
 
 const roomCfg = s => ({ verify: s.verify, id: s.id, name: s.name, mode: s.mode, task: s.task, cwd: s.cwd, rounds: s.rounds, allowEdits: s.allowEdits, participants: s.participants });
@@ -97,7 +98,7 @@ function upsertMsg(id, m) {
   if (m.kind === 'note') { node.innerHTML = `<div class="m-note">${esc(m.text)}</div>`; }
   else if (m.kind === 'check') { node.style.setProperty('--c', m.ok ? 'var(--working)' : 'var(--dead)'); node.innerHTML = `<pre class="m-check">${esc(m.text)}</pre>`; }
   else node.innerHTML = `
-    <div class="m-head"><i></i><b>${esc(m.from)}</b>${m.role && !['member', 'user', 'debater'].includes(m.role) ? `<span class="m-role">${esc(t(m.role))}</span>` : ''}
+    <div class="m-head"><i></i><b>${esc(m.from)}</b>${m.role && !['member', 'user', 'debater', 'voice'].includes(m.role) ? `<span class="m-role">${esc(t(m.role))}</span>` : ''}${m.next ? `<span class="m-next">→ ${esc(m.next === 'END' ? t('proposes to end') : m.next)}</span>` : ''}
       ${m.status === 'streaming' ? `<span class="m-live">${esc(t('thinking…'))}</span>` : ''}<span class="spacer"></span>
       ${m.cost ? `<span class="muted" title="${esc(t('Estimate at API prices, reported by Claude Code. On a subscription plan this is not charged; it only shows how much usage the room consumed.'))}">≈ $${m.cost.toFixed(3)}</span>` : ''}<span class="muted">${new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
     ${m.tools?.length ? `<div class="m-tools">${m.tools.slice(-6).map(x => `<span>⚙ ${esc(x)}</span>`).join('')}</div>` : ''}
@@ -145,6 +146,7 @@ function assignRoles() {
   plist.forEach((p, i) => {
     if (rmode === 'roundtable') { p.role = 'debater'; p.synth = p.synth ?? i === 0; }
     else if (rmode === 'chat') p.role = 'member';
+    else if (rmode === 'talk') p.role = 'voice';
     else if (!ROLES.build.includes(p.role)) p.role = plist.length === 1 ? 'builder' : i === 0 && plist.length > 2 ? 'planner' : i === (plist.length > 2 ? 1 : 0) ? 'builder' : 'reviewer';
   });
   if (rmode === 'roundtable' && !plist.some(p => p.synth) && plist[0]) plist[0].synth = true;
@@ -167,6 +169,7 @@ function renderPlist() {
       ${p.kind === 'ollama' ? `<select data-f="model"><option>${esc(t('Loading models…'))}</option></select>` : `<input data-f="model" placeholder="${esc(t('default model'))}" value="${esc(p.model || '')}">`}
       <input data-f="name" value="${esc(p.name)}" class="pname">
       ${rmode === 'build' ? `<select data-f="role">${ROLES.build.map(r => `<option value="${r}"${p.role === r ? ' selected' : ''}>${esc(t(r))}</option>`).join('')}</select>` : ''}
+      ${rmode === 'talk' ? `<input data-f="persona" class="ppersona" placeholder="${esc(t('character or stance (optional)'))}" value="${esc(p.persona || '')}">` : ''}
       ${rmode === 'roundtable' ? `<label class="synth" title="${esc(t('Writes the final answer'))}"><input type="radio" name="synth" ${p.synth ? 'checked' : ''}>★</label>` : ''}
       <button type="button" class="ic" data-del title="${esc(t('Remove'))}">✕</button>`;
     row.querySelectorAll('[data-f]').forEach(inp => inp.onchange = () => {
@@ -196,7 +199,10 @@ function syncMode() {
   $('#mode-help').textContent = t(MODE_HELP[rmode]);
   rform.querySelectorAll('.only-build').forEach(n => (n.hidden = rmode !== 'build'));
   rform.rounds.closest('label').hidden = rmode === 'chat';
-  rform.rounds.value = rmode === 'build' ? 3 : 2;
+  const talk = rmode === 'talk';
+  rform.rounds.max = talk ? 40 : 5; rform.rounds.min = talk ? 2 : 1;
+  rform.rounds.value = talk ? 12 : rmode === 'build' ? 3 : 2;
+  rform.rounds.closest('label').querySelector('span').textContent = t(talk ? 'Max turns' : 'Rounds');
   assignRoles(); renderPlist();
 }
 rform.querySelectorAll('#mode-seg button').forEach(b => b.onclick = () => { rmode = b.dataset.mode; plist.forEach(p => { p.role = ''; }); syncMode(); });
