@@ -276,6 +276,7 @@ const I18N = {
     'Files are not available on Windows servers yet': 'Windows 서버에서는 아직 파일 보기를 지원하지 않아요', 'No answer from the server': '서버에서 응답이 없어요',
     'Rendered': '보기', 'Source': '원문',
     'same account in {n} places': '같은 계정 · {n}곳', 'unknown': '알 수 없음',
+    'Artifact': '아티팩트',
     // ollama
     'Model': '모델',
     'Models': '모델',

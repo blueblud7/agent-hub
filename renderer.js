@@ -134,6 +134,7 @@ function createTile(s, { autostart }) {
     });
     const fit = new FitAddon.FitAddon();
     term.loadAddon(fit);
+    term.loadAddon(new WebLinksAddon.WebLinksAddon((e, uri) => openTermLink(uri, e)));
     term.open(body);
     term.onData(d => { lastTypedAt = Date.now(); window.hub.write(s.id, d); });
     term.textarea?.addEventListener('focus', () => setFocus(s.id, { fromUser: true }));
@@ -734,6 +735,17 @@ function applyEdit(old, n) {
   if (launchChanged && isTerm(old) && v?.running && confirm(t('Restart this session now to apply the changes?'))) startSession(old.id);
 }
 
+// A link clicked in a terminal. Claude artifacts open as a web tile next to the sessions (you stay in
+// the app); everything else, sign-in links included, goes to the default browser. ⌥-click forces a tile.
+const ARTIFACT_URL = /^https:\/\/claude\.ai\/(artifact|artifacts|public\/artifacts|code\/artifact)\//i;
+function openTermLink(uri, e) {
+  if (!/^https?:\/\//i.test(uri)) return;
+  if (!(e?.altKey || ARTIFACT_URL.test(uri))) return void window.open(uri);
+  const have = sessions.find(s => s.kind === 'web' && s.url === uri);
+  if (have) return setFocus(have.id, { fromUser: true, reveal: true });
+  let name; try { const u = new URL(uri); name = ARTIFACT_URL.test(uri) ? t('Artifact') : u.host; } catch { return; }
+  addSession({ id: uid(), kind: 'web', url: uri, name });
+}
 function addSession(s) {
   if (s.kind === 'ssh' && !s.os) window.hub.sshOs(s.host).then(os => {
     if (os !== 'windows') return;

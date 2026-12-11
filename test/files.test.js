@@ -22,7 +22,7 @@ test('list: the script runs in a real shell; folders first; odd names survive', 
 
 test('read: text, image, binary and a folder', () => {
   const read = name => { const r = F.parseRead(sh(F.readScript(F.join(dir, name), F.limitFor(name)))); return r.type === 'dir' || !r.ok ? r : F.present(name, Buffer.from(r.b64, 'base64'), r.size); };
-  assert.deepEqual(read('b.txt'), { ok: true, type: 'text', size: 12, text: 'hello\nworld\n', truncated: false, markdown: false });
+  assert.deepEqual(read('b.txt'), { ok: true, type: 'text', size: 12, text: 'hello\nworld\n', truncated: false, markdown: false, html: false });
   assert.equal(read("it's $(odd).md").markdown, true);
   assert.equal(read("it's $(odd).md").text, '# title\n');
   const img = read('pic.png');
@@ -43,6 +43,12 @@ test('present: PDFs are recognised by their header, not just the name', () => {
   assert.deepEqual(F.present('a.pdf', Buffer.from('%PDF-1.7\n...'), 12), { ok: true, type: 'pdf', size: 12 });
   assert.equal(F.present('fake.pdf', Buffer.from('hello'), 5).type, 'binary');
   assert.equal(F.present('big.pdf', Buffer.from('%PDF-'), F.PDF_LIMIT + 1).type, 'toobig');
+});
+
+test('present: HTML is text that can also be rendered', () => {
+  const r = F.present('page.html', Buffer.from('<h1>x</h1>'), 10);
+  assert.deepEqual([r.type, r.html, r.text], ['text', true, '<h1>x</h1>']);
+  assert.equal(F.present('big.htm', Buffer.from('<p>'), F.HTML_LIMIT + 1).html, false);
 });
 
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));

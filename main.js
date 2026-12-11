@@ -673,9 +673,9 @@ ipcMain.handle('files:read', async (_e, { where, file }) => {
     const r = Files.parseRead((await remoteScript(w.host, 'posix', Files.readScript(file, limit), { timeout: 30000 })).out);
     if (!r.ok || r.type === 'dir') return r;
     const buf = Buffer.from(r.b64, 'base64'), out = Files.present(name, buf, r.size);
-    if (out.type === 'pdf') {            // the viewer needs a file: keep a private copy while the app runs
+    if (out.type === 'pdf' || out.html) {   // the viewer needs a file: keep a private copy while the app runs
       fs.mkdirSync(previewDir(), { recursive: true, mode: 0o700 });
-      const tmp = path.join(previewDir(), `${crypto.randomBytes(8).toString('hex')}.pdf`);
+      const tmp = path.join(previewDir(), `${crypto.randomBytes(8).toString('hex')}.${out.html ? 'html' : 'pdf'}`);
       fs.writeFileSync(tmp, buf, { mode: 0o600 });
       out.url = require('url').pathToFileURL(tmp).href;
     }
@@ -687,7 +687,7 @@ ipcMain.handle('files:read', async (_e, { where, file }) => {
     const fd = fs.openSync(file, 'r'); const buf = Buffer.alloc(Math.min(st.size, limit));
     try { fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
     const out = Files.present(name, buf, st.size);
-    if (out.type === 'pdf') out.url = require('url').pathToFileURL(fs.realpathSync(file)).href;
+    if (out.type === 'pdf' || out.html) out.url = require('url').pathToFileURL(fs.realpathSync(file)).href;   // opened in place, so relative assets load
     return out;
   } catch (e) { return { ok: false, error: 'Cannot read this file' }; }
 });
@@ -830,6 +830,11 @@ ipcMain.on('pty:resize', (_e, { id, cols, rows }) => { try { ptys.get(id)?.resiz
 ipcMain.on('focus', (_e, id) => { for (const [k, m] of meta) m.focused = k === id; });
 ipcMain.handle('debug:screen', (_e, id) => { const m = meta.get(id); return m && { state: m.state, hookSeen: m.hookSeen, hookWorking: m.hookWorking, clean: Screen.clean(m.buf).slice(-1200) }; });
 ipcMain.handle('hook-snippet', () => JSON.stringify(hookSettings, null, 2));
+
+// Embedded pages (web tiles, HTML/PDF previews) never get Node or a preload script.
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('will-attach-webview', (_ev, prefs) => { delete prefs.preload; prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true; });
+});
 
 // ---------- app ----------
 function createWindow() {

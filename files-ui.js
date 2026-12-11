@@ -54,6 +54,15 @@ async function flOpen(name) {
       const apply = () => { md.hidden = source; pre.hidden = !source; mode.textContent = t(source ? 'Rendered' : 'Source'); };
       mode.hidden = false; mode.onclick = () => { source = !source; apply(); }; apply();
     }
+    if (r.html && r.url) {
+      // The page runs in its own isolated web view (no access to the app, its own empty storage).
+      const wv = document.createElement('webview');
+      wv.setAttribute('src', r.url); wv.setAttribute('partition', 'preview'); wv.className = 'fl-pdf';
+      box.insertBefore(wv, pre);
+      const mode = $('#fl-mode'); let source = false;
+      const apply = () => { wv.style.display = source ? 'none' : 'flex'; pre.hidden = !source; box.classList.toggle('flush', !source); mode.textContent = t(source ? 'Rendered' : 'Source'); };
+      mode.hidden = false; mode.onclick = () => { source = !source; apply(); }; apply();
+    }
     if (r.truncated) box.appendChild(el('div', 'muted small', esc(t('Showing the first {n} of this file', { n: flSize(Files.TEXT_LIMIT) }))));
   }
   else if (r.type === 'pdf') {
