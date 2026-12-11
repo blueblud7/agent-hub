@@ -142,7 +142,7 @@ const I18N = {
     'Add at least one participant': '참가자를 한 명 이상 추가하세요',
     'Pick a model for every Ollama participant': 'Ollama 참가자마다 모델을 고르세요',
     'Build mode needs a builder': '빌드 루프에는 빌더가 필요해요',
-    'The builder must be a local Claude Code, Codex or agy (it edits the workspace)': '빌더는 이 Mac의 Claude Code / Codex / agy 여야 해요 (작업 폴더를 수정하므로)',
+    'The builder must be a local Claude Code, Codex, agy or Cursor (it edits the workspace)': '빌더는 이 Mac의 Claude Code / Codex / agy / Cursor 여야 해요 (작업 폴더를 수정하므로)',
     'Verify command (run by Agent Hub after each build; optional)': '검증 명령 (빌드마다 Agent Hub가 직접 실행, 선택)',
     'Resume here ▾': '여기서 이어 열기 ▾',
     'Stop the original process ({tty}) first — two processes writing one conversation can conflict': '원래 프로세스({tty})를 먼저 종료 — 두 프로세스가 같은 대화에 쓰면 꼬일 수 있어요',

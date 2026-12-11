@@ -197,7 +197,27 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
     return { text: String(j.response || '').trim(), cost: 0 };
   }
 
-  const ADAPTERS = { ollama: askOllama, claude: askClaude, codex: askCodex, agy: askAgy };
+  // Cursor Agent CLI (cursor-agent -p). Read-only roles run in "ask" mode; only a builder that may edit
+  // gets the agent mode, with command approval forced inside Cursor's sandbox.
+  async function askCursor(p, system, prompt, h, room) {
+    const write = p.role === 'builder' && room.allowEdits;
+    const full = `${system}\n\n---\n\n${prompt}`;
+    const flags = ['--output-format', 'json', '--trust', ...(write ? ['--force', '--sandbox', 'enabled'] : ['--mode', 'ask'])];
+    if (p.model) flags.push('--model', p.model);
+    let r;
+    if (p.host) {
+      const cmd = `${rpath}; cd ${p.cwd ? sq(p.cwd) : '~'} 2>/dev/null; cursor-agent ${flags.map(sq).join(' ')} -p "$(echo ${b64(full)} | base64 -d)"`;
+      r = await runProc('ssh', [...sshArgs(p.host), cmd], {}, '', h);
+    } else {
+      r = await runProc(await which('cursor-agent'), [...flags, '-p', full], { cwd: room.cwd || os.homedir() }, '', h);
+    }
+    let j = null;
+    try { j = JSON.parse(r.out.trim().split('\n').filter(l => l.trim().startsWith('{')).pop()); } catch {}
+    if (!j || j.is_error || j.subtype !== 'success') throw new Error((j?.result || j?.error || r.err || r.out || `cursor-agent exit ${r.code}`).toString().trim().split('\n').slice(-3).join(' ').slice(0, 300));
+    return { text: String(j.result || '').trim(), cost: 0 };
+  }
+
+  const ADAPTERS = { ollama: askOllama, claude: askClaude, codex: askCodex, agy: askAgy, cursor: askCursor };
 
   // ---------- room state ----------
   const roomFile = id => path.join(dataDir, 'rooms', `${id}.json`);

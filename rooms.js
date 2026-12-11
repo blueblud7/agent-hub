@@ -1,6 +1,6 @@
 // Agent Hub — collaboration rooms (renderer side). The engine lives in collab.js (main process).
-const KIND_COLOR = { claude: '#d97757', codex: '#10a37f', agy: '#8ab4f8', ollama: '#d4d4d4' };
-const KIND_LABEL = { claude: 'Claude Code', codex: 'Codex', agy: 'agy', ollama: 'Ollama' };
+const KIND_COLOR = { claude: '#d97757', codex: '#10a37f', agy: '#8ab4f8', cursor: '#b9bec9', ollama: '#d4d4d4' };
+const KIND_LABEL = { claude: 'Claude Code', codex: 'Codex', agy: 'agy', cursor: 'Cursor', ollama: 'Ollama' };
 const MODE_LABEL = { roundtable: '🗣 Roundtable', build: '🛠 Build loop', chat: '💬 Group chat' };
 const MODE_HELP = {
   roundtable: 'Everyone answers on their own, then reads the others and revises. One participant (★) writes the final answer.',
@@ -229,7 +229,7 @@ rdlg.addEventListener('close', () => {
   if (!plist.length) return alert(t('Add at least one participant'));
   if (plist.some(p => p.kind === 'ollama' && !p.model)) return alert(t('Pick a model for every Ollama participant'));
   if (rmode === 'build' && !plist.some(p => p.role === 'builder')) return alert(t('Build mode needs a builder'));
-  if (rmode === 'build' && plist.some(p => p.role === 'builder' && (p.kind === 'ollama' || p.host))) return alert(t('The builder must be a local Claude Code, Codex or agy (it edits the workspace)'));
+  if (rmode === 'build' && plist.some(p => p.role === 'builder' && (p.kind === 'ollama' || p.host))) return alert(t('The builder must be a local Claude Code, Codex, agy or Cursor (it edits the workspace)'));
   const s = {
     id: editingRoomId || uid(), kind: 'room', mode: rmode, task, cwd: f.cwd.value.trim(), verify: rmode === 'build' ? f.verify.value.trim() : '', rounds: Number(f.rounds.value) || 2, allowEdits: f.allowEdits.checked,
     participants: plist.map(p => ({ ...p })),
