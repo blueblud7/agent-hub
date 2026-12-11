@@ -480,7 +480,14 @@ function schedulePreview(id) {
   previewTimers.set(id, setTimeout(() => {
     previewTimers.delete(id);
     const pre = document.querySelector(`.card[data-id="${id}"] pre`);
-    if (pre) { pre.textContent = tailLines(id); pre.scrollTop = pre.scrollHeight; renderQuick(pre.closest('.card'), id); }
+    if (!pre) return;
+    // Leave the text alone while it is being selected (so it can be copied), and when nothing changed.
+    const sel = window.getSelection();
+    const selecting = pre.matches(':active') || (sel && !sel.isCollapsed && pre.contains(sel.anchorNode));
+    const text = tailLines(id);
+    if (!selecting && pre.textContent !== text) { pre.textContent = text; pre.scrollTop = pre.scrollHeight; }
+    if (selecting) setTimeout(() => schedulePreview(id), 1500);   // catch up once the selection is gone
+    renderQuick(pre.closest('.card'), id);
   }, 250));
 }
 
@@ -526,7 +533,7 @@ function buildCard(s, item) {
       <span class="spacer"></span><span class="c-time"></span>
     </div>
     <div class="c-detail"></div>
-    <pre class="c-preview"></pre>
+    <div class="c-prewrap"><pre class="c-preview"></pre><button type="button" class="c-copy sm">${esc(t('Copy'))}</button></div>
     <div class="c-quick">${quick}<span class="spacer"></span><button class="q ghost" data-open title="${t('Open this session')}">${t('Open →')}</button></div>
     <div class="c-reply">
       <textarea rows="1" placeholder="${t(item.kind === 'waiting' ? 'Reply…' : 'Next instruction…')}  ${t('(↵ send, ⇧↵ newline)')}"></textarea>
@@ -543,7 +550,13 @@ function buildCard(s, item) {
     b.onclick = () => openChanges(s);
     card.querySelector('.c-quick').insertBefore(b, card.querySelector('.c-quick .spacer'));
   });
-  card.querySelector('.c-preview').onclick = () => openSession(s.id);
+  // A plain click opens the session; dragging to select text does not.
+  card.querySelector('.c-preview').onclick = () => { if (window.getSelection().isCollapsed) openSession(s.id); };
+  card.querySelector('.c-copy').onclick = e => {
+    e.stopPropagation();
+    window.hub.copyText(card.querySelector('.c-preview').textContent);
+    e.currentTarget.textContent = t('Copied'); setTimeout(() => { const b = card.querySelector('.c-copy'); if (b) b.textContent = t('Copy'); }, 1200);
+  };
   const ta = card.querySelector('textarea');
   autoGrow(ta);
   ta.addEventListener('keydown', e => {

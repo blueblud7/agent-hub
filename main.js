@@ -1,6 +1,6 @@
 // Agent Hub — main process
 // Runs local/SSH terminals (pty) and tracks their state through Claude Code hooks plus output heuristics.
-const { app, BrowserWindow, ipcMain, Notification, Menu, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, Menu, shell, nativeTheme, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -670,6 +670,8 @@ ipcMain.handle('files:list', async (_e, { where, dir }) => {
   } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'No such folder' : String(e.message || e).slice(0, 160) }; }
 });
 // Create one new folder inside a folder the user is looking at (the folder picker's "New folder").
+// Copy buttons go through the system clipboard directly (works even when the page is not focused).
+ipcMain.on('clipboard:write', (_e, text) => clipboard.writeText(String(text ?? '').slice(0, 2000000)));
 ipcMain.handle('files:mkdir', async (_e, { where, dir, name }) => {
   const w = await filesWhere(where);
   if (w.error) return { ok: false, error: w.error };

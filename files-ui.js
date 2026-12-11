@@ -116,7 +116,7 @@ $('#fl-refresh').onclick = () => flList(flDir);
 $('#fl-up').onclick = () => flList(Files.parent(flDir));
 $('#fl-hidden').onchange = () => flRenderList(false);
 $('#fl-dir').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); flList(e.target.value.trim() || '~'); } });
-$('#fl-copy').onclick = () => { navigator.clipboard.writeText(flFile); $('#fl-copy').textContent = t('Copied'); setTimeout(() => ($('#fl-copy').textContent = t('Copy path')), 1200); };
+$('#fl-copy').onclick = () => { window.hub.copyText(flFile); $('#fl-copy').textContent = t('Copied'); setTimeout(() => ($('#fl-copy').textContent = t('Copy path')), 1200); };
 // Type the path into the session's prompt (no Enter), so you can ask the agent about that file.
 $('#fl-send').onclick = () => { window.hub.write(flSession.id, /[^\w@%+=:,./-]/.test(flFile) ? `'${flFile.replace(/'/g, `'\\''`)}' ` : flFile + ' '); $('#files').close(); setFocus(flSession.id, { fromUser: true }); views.get(flSession.id)?.term?.focus(); };
 

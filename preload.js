@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('hub', {
   sshAdd: opts => ipcRenderer.invoke('ssh:add', opts),
   sshUpdate: (alias, fields) => ipcRenderer.invoke('ssh:update', { alias, fields }),
   filesList: (where, dir) => ipcRenderer.invoke('files:list', { where, dir }),
+  copyText: text => ipcRenderer.send('clipboard:write', text),
   filesMkdir: (where, dir, name) => ipcRenderer.invoke('files:mkdir', { where, dir, name }),
   filesRead: (where, file) => ipcRenderer.invoke('files:read', { where, file }),
   agentsFolder: () => ipcRenderer.invoke('agents:folder'),
