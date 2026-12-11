@@ -251,7 +251,10 @@ function sshLine(s, os = 'posix') {
     return `ssh ${opts} -- ${sq(s.host)} ${sq(remote)}`;
   }
   const env = `export AGENT_HUB_SESSION=${sq(s.id)} AGENT_HUB_PORT=${HOOK_PORT}`;
-  const cd = s.cwd ? `cd ${sqPath(s.cwd)} 2>/dev/null; ` : '';
+  // A folder that does not exist yet is created (you typed it to work there). If that fails, say so
+  // and wait a moment so the message is seen before tmux or the agent takes over the screen.
+  const q = s.cwd ? sqPath(s.cwd) : '';
+  const cd = s.cwd ? `[ -d ${q} ] || mkdir -p -- ${q} 2>/dev/null; cd -- ${q} 2>/dev/null || { echo ${sq('Agent Hub: cannot open or create the folder ' + s.cwd + ' (starting in the home folder)')}; sleep 3; }; ` : '';
   let remote;
   if (s.attach) {
     // attach to a tmux session that already runs on the server
@@ -574,6 +577,7 @@ async function startPty(s, cols, rows) {
     if (startGen.get(s.id) !== gen) return;   // stopped or restarted while we were connecting
   }
   const cwd = s.kind === 'local' && s.cwd ? s.cwd.replace(/^~/, os.homedir()) : os.homedir();
+  if (s.kind === 'local' && s.cwd && !fs.existsSync(cwd)) { try { fs.mkdirSync(cwd, { recursive: true }); } catch {} }   // a new folder is created
   // Run the command with -c instead of typing it: typed input is cut at macOS's 1024-byte canonical
   // limit. Drop into a shell afterwards. (-i keeps .zshrc functions such as claude/codex wrappers.)
   let line;
@@ -664,6 +668,20 @@ ipcMain.handle('files:list', async (_e, { where, dir }) => {
     });
     return { ok: true, dir: abs, entries: Files.sort(entries), more: all.length > Files.LIST_LIMIT };
   } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'No such folder' : String(e.message || e).slice(0, 160) }; }
+});
+// Create one new folder inside a folder the user is looking at (the folder picker's "New folder").
+ipcMain.handle('files:mkdir', async (_e, { where, dir, name }) => {
+  const w = await filesWhere(where);
+  if (w.error) return { ok: false, error: w.error };
+  name = String(name || '').trim();
+  if (!name || name === '.' || name === '..' || name.length > 200 || /[\/\0\r\n]/.test(name)) return { ok: false, error: 'That folder name does not work' };
+  const target = Files.join(String(dir), name);
+  if (w.host) {
+    const r = await remoteScript(w.host, 'posix', `mkdir -- ${Files.sq(target)} 2>&1 && echo "@OK"\n`);
+    return r.out.includes('@OK') ? { ok: true, dir: target } : { ok: false, error: (r.out + r.err).trim().split('\n').pop().replace(/^mkdir: /, '').slice(0, 160) || 'Could not create the folder' };
+  }
+  try { fs.mkdirSync(target); return { ok: true, dir: target }; }
+  catch (e) { return { ok: false, error: e.code === 'EEXIST' ? 'A file or folder with that name already exists' : String(e.message || e).slice(0, 160) }; }
 });
 ipcMain.handle('files:read', async (_e, { where, file }) => {
   const w = await filesWhere(where);

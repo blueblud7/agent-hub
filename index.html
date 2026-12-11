@@ -107,7 +107,7 @@
       </div>
       <label class="check only term"><input type="checkbox" name="tmux" checked> <span data-i18n="Keep alive in tmux (keeps running when you close Agent Hub; reopening reattaches)">Keep alive in tmux (keeps running when you close Agent Hub; reopening reattaches)</span></label>
 
-      <label class="only term"><span data-i18n="Working folder">Working folder</span><input name="cwd" placeholder="~/projects/foo"></label>
+      <label class="only term"><span data-i18n="Working folder">Working folder</span><span class="with-btn"><input name="cwd" placeholder="~/projects/foo"><button type="button" class="sm" id="cwd-browse" data-i18n="Browse…">Browse…</button></span></label>
       <label class="check only localonly"><input type="checkbox" name="worktree"> <span data-i18n="Work in a new git worktree (its own branch, so agents on the same repo don't collide)">Work in a new git worktree (its own branch, so agents on the same repo don't collide)</span></label>
       <label class="only term"><span data-i18n="Theme">Theme</span><select name="theme" id="f-theme"></select></label>
 
@@ -162,7 +162,7 @@
       <div class="muted mode-help" id="mode-help"></div>
       <label><span data-i18n="Task">Task</span><textarea name="task" rows="3" data-i18n-ph="What should the agents work on together?"></textarea></label>
       <div class="row2">
-        <label><span data-i18n="Workspace folder">Workspace folder</span><input name="cwd" placeholder="~/projects/foo"></label>
+        <label><span data-i18n="Workspace folder">Workspace folder</span><span class="with-btn"><input name="cwd" placeholder="~/projects/foo"><button type="button" class="sm" id="room-cwd-browse" data-i18n="Browse…">Browse…</button></span></label>
         <label class="small-field"><span data-i18n="Rounds">Rounds</span><input name="rounds" type="number" min="1" max="5" value="2"></label>
       </div>
       <label class="only-build"><span data-i18n="Verify command (run by Agent Hub after each build; optional)">Verify command (run by Agent Hub after each build; optional)</span><input name="verify" placeholder="python3 -m pytest -q"></label>
@@ -223,6 +223,14 @@
       <div id="fl-list"></div>
       <div id="fl-view"><div class="fl-vhead"><b id="fl-name"></b><span class="muted small" id="fl-info"></span><span class="spacer"></span><button id="fl-mode" class="sm" hidden></button><button id="fl-send" class="sm" hidden data-i18n="Send path to session">Send path to session</button><button id="fl-copy" class="sm" hidden data-i18n="Copy path">Copy path</button></div><div id="fl-content"><div class="muted" data-i18n="Pick a file to preview it.">Pick a file to preview it.</div></div></div>
     </div>
+  </dialog>
+
+  <dialog id="fpick">
+    <div class="disc-head"><h2 data-i18n="Choose a folder">Choose a folder</h2><span class="muted" id="fp-where"></span><span class="spacer"></span><button id="fp-cancel" class="sm" data-i18n="Cancel">Cancel</button></div>
+    <div class="fl-path"><button id="fp-up" class="sm" title="..">↑</button><button id="fp-home" class="sm" title="~">⌂</button><input id="fp-dir" autocomplete="off" spellcheck="false"></div>
+    <div id="fp-list"></div>
+    <div class="fp-foot"><input id="fp-new" data-i18n-ph="New folder name" autocomplete="off" spellcheck="false"><button id="fp-mk" class="sm" data-i18n="Create folder">Create folder</button><span class="spacer"></span><button id="fp-ok" class="primary" data-i18n="Use this folder">Use this folder</button></div>
+    <div id="fp-msg" class="small"></div>
   </dialog>
 
   <dialog id="changes">

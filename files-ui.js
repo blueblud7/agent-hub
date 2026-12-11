@@ -119,3 +119,49 @@ $('#fl-dir').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preve
 $('#fl-copy').onclick = () => { navigator.clipboard.writeText(flFile); $('#fl-copy').textContent = t('Copied'); setTimeout(() => ($('#fl-copy').textContent = t('Copy path')), 1200); };
 // Type the path into the session's prompt (no Enter), so you can ask the agent about that file.
 $('#fl-send').onclick = () => { window.hub.write(flSession.id, /[^\w@%+=:,./-]/.test(flFile) ? `'${flFile.replace(/'/g, `'\\''`)}' ` : flFile + ' '); $('#files').close(); setFocus(flSession.id, { fromUser: true }); views.get(flSession.id)?.term?.focus(); };
+
+// ---------- folder picker: browse this Mac or a server, make a new folder, choose it ----------
+let fpWhere = null, fpDir = '', fpDone = null;
+function pickFolder(where, start) {
+  fpWhere = where;
+  applyStaticI18n($('#fpick'));
+  $('#fp-where').textContent = where.kind === 'ssh' ? where.host : t('This Mac');
+  $('#fp-new').value = ''; $('#fp-msg').textContent = '';
+  $('#fpick').showModal();
+  fpList(start || '~');
+  return new Promise(res => { fpDone = res; });
+}
+async function fpList(dir) {
+  const list = $('#fp-list');
+  list.innerHTML = `<div class="muted">${esc(t(fpWhere.kind === 'ssh' ? 'Connecting…' : 'Loading…'))}</div>`;
+  let r = await window.hub.filesList(fpWhere, dir);
+  if (!r.ok && dir !== '~' && !fpDir) r = await window.hub.filesList(fpWhere, '~');   // a start folder that does not exist yet: begin at home
+  if (!r.ok) { list.innerHTML = `<div class="err">${esc(t(r.error))}</div>`; return; }
+  fpDir = r.dir; $('#fp-dir').value = r.dir; $('#fp-msg').textContent = '';
+  const dirs = r.entries.filter(e => e.dir && !e.name.startsWith('.'));
+  list.innerHTML = dirs.map((e, i) => `<button type="button" class="fl-row dir" data-i="${i}"><span class="fl-ic">▸</span><span class="fl-n">${esc(e.name)}</span></button>`).join('') || `<div class="muted">${esc(t('No folders in here'))}</div>`;
+  list.querySelectorAll('.fl-row').forEach(b => b.onclick = () => fpList(Files.join(fpDir, dirs[b.dataset.i].name)));
+}
+function fpClose(value) { $('#fpick').close(); fpDir = ''; const done = fpDone; fpDone = null; done?.(value); }
+$('#fp-cancel').onclick = () => fpClose(null);
+$('#fpick').addEventListener('cancel', e => { e.preventDefault(); fpClose(null); });
+$('#fp-ok').onclick = () => fpClose($('#fp-dir').value.trim() || fpDir);
+$('#fp-up').onclick = () => fpList(Files.parent(fpDir));
+$('#fp-home').onclick = () => fpList('~');
+$('#fp-dir').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fpList(e.target.value.trim() || '~'); } });
+async function fpMake() {
+  const name = $('#fp-new').value.trim(); if (!name) return $('#fp-new').focus();
+  const r = await window.hub.filesMkdir(fpWhere, fpDir, name);
+  if (!r.ok) { $('#fp-msg').innerHTML = `<span class="err">${esc(t(r.error))}</span>`; return; }
+  $('#fp-new').value = ''; fpList(r.dir);        // go into the new folder, ready to be chosen
+}
+$('#fp-mk').onclick = fpMake;
+$('#fp-new').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fpMake(); } });
+
+// "Browse…" next to the folder fields. A server session browses that server (it connects first).
+$('#cwd-browse').onclick = async () => {
+  if (kind === 'ssh' && !form.host.value.trim()) { alert(t('Enter a host')); return form.host.focus(); }
+  const picked = await pickFolder(kind === 'ssh' ? { kind: 'ssh', host: form.host.value.trim() } : { kind: 'local' }, form.cwd.value.trim());
+  if (picked) form.cwd.value = picked;
+};
+$('#room-cwd-browse').onclick = async () => { const picked = await pickFolder({ kind: 'local' }, rform.cwd.value.trim()); if (picked) rform.cwd.value = picked; };
