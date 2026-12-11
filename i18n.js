@@ -269,6 +269,11 @@ const I18N = {
     'This Mac': '이 Mac', 'tmux sessions and agents running on this Mac': '이 Mac에서 돌고 있는 tmux 세션과 에이전트',
     'Add your own agent': '내 에이전트 추가', 'Open agents folder': 'agents 폴더 열기',
     'Put a small JSON file (id, label, run; optionally login, status, okPattern, mark, color) in the agents folder, then reopen Agent Hub. Copy example.json.sample to start.': 'agents 폴더에 작은 JSON 파일(id, label, run 필수. login, status, okPattern, mark, color 선택)을 넣고 Agent Hub를 다시 열면 돼요. example.json.sample 을 복사해서 시작하세요.',
+    'Files': '파일', 'Hidden files': '숨김 파일', 'Send path to session': '세션에 경로 보내기', 'Copy path': '경로 복사', 'Copied': '복사됨',
+    'Pick a file to preview it.': '파일을 고르면 미리 볼 수 있어요.', 'Loading…': '불러오는 중…', 'Empty folder': '빈 폴더', 'No such folder': '그런 폴더가 없어요',
+    'Cannot read this file': '이 파일을 읽을 수 없어요', 'Showing the first {n} entries': '처음 {n}개만 표시해요', 'Showing the first {n} of this file': '파일의 처음 {n}만 표시해요',
+    'This image is too large to preview.': '이미지가 너무 커서 미리 볼 수 없어요.', 'This file is not text, so there is no preview.': '텍스트 파일이 아니라 미리 볼 수 없어요.',
+    'Files are not available on Windows servers yet': 'Windows 서버에서는 아직 파일 보기를 지원하지 않아요', 'No answer from the server': '서버에서 응답이 없어요',
     // ollama
     'Model': '모델',
     'Models': '모델',

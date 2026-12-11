@@ -112,6 +112,10 @@ npm run build      # → dist/Agent Hub-darwin-arm64/Agent Hub.app (drag it to A
 ```
 The built app and `npm start` share sessions and settings. The first time it reaches a server on your network, macOS asks to allow **Local Network** access; until you allow it (System Settings → Privacy & Security → Local Network) LAN hosts fail with "No route to host". The build signs with a certificate from your keychain when one exists, so the permission survives rebuilds. It is unsigned (for your own machine) and has no self-update: pull and build again to update it.
 
+## Files
+
+The 🗂 button on a session opens its working folder: browse folders and preview text files and images (PNG, JPEG, GIF, WebP, SVG) without leaving the app. It works for sessions on this Mac and on Linux servers (read over SSH), and is read-only. **Send path to session** types the file's path into that session's prompt so you can ask the agent about it. Text previews stop at 400 KB and images at 6 MB.
+
 ## Adding your own agent
 
 Any CLI agent can be added without changing the code. Put one JSON file per agent in the `agents` folder of the data directory (**Agents & accounts → Open agents folder**) and reopen Agent Hub:

@@ -34,6 +34,7 @@ function saveSessions(list) {
 // ---------- ~/.ssh/config hosts ----------
 // [{ alias, hostname, user }] — like ssh, the first block for an alias wins
 const SshConfig = require('./lib/sshconfig');
+const Files = require('./lib/files');
 const WinSsh = require('./lib/winssh');
 const Agents = require('./lib/agents');
 const GitFlow = require('./lib/gitflow');
@@ -639,6 +640,45 @@ ipcMain.handle('settings:set', (_e, { key, value }) => {
   fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
   return true;
 });
+// ---------- files: browse and preview a session's folder (read-only; this Mac or over SSH) ----------
+const filesWhere = async w => {
+  if (!w || w.kind !== 'ssh') return { local: true };
+  if (!validHost(w.host)) return { error: 'invalid host' };
+  if (await detectOs(w.host) === 'windows') return { error: 'Files are not available on Windows servers yet' };
+  return { host: w.host };
+};
+ipcMain.handle('files:list', async (_e, { where, dir }) => {
+  const w = await filesWhere(where);
+  if (w.error) return { ok: false, error: w.error };
+  if (w.host) { const r = await remoteScript(w.host, 'posix', Files.listScript(dir)); return r.out.includes('@') ? Files.parseList(r.out) : { ok: false, error: (r.err.trim().split('\n').pop() || 'Connection failed').slice(0, 160) }; }
+  try {
+    const abs = fs.realpathSync(path.resolve(String(dir || '~').replace(/^~(?=\/|$)/, os.homedir())));
+    const all = fs.readdirSync(abs, { withFileTypes: true });
+    const entries = all.slice(0, Files.LIST_LIMIT).map(d => {
+      let isDir = d.isDirectory();
+      if (d.isSymbolicLink()) { try { isDir = fs.statSync(path.join(abs, d.name)).isDirectory(); } catch {} }
+      return { name: d.name, dir: isDir };
+    });
+    return { ok: true, dir: abs, entries: Files.sort(entries), more: all.length > Files.LIST_LIMIT };
+  } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'No such folder' : String(e.message || e).slice(0, 160) }; }
+});
+ipcMain.handle('files:read', async (_e, { where, file }) => {
+  const w = await filesWhere(where);
+  if (w.error) return { ok: false, error: w.error };
+  const name = path.basename(String(file)), limit = Files.limitFor(name);
+  if (w.host) {
+    const r = Files.parseRead((await remoteScript(w.host, 'posix', Files.readScript(file, limit), { timeout: 30000 })).out);
+    return !r.ok || r.type === 'dir' ? r : Files.present(name, Buffer.from(r.b64, 'base64'), r.size);
+  }
+  try {
+    const st = fs.statSync(file);
+    if (st.isDirectory()) return { ok: true, type: 'dir' };
+    const fd = fs.openSync(file, 'r'); const buf = Buffer.alloc(Math.min(st.size, limit));
+    try { fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
+    return Files.present(name, buf, st.size);
+  } catch (e) { return { ok: false, error: 'Cannot read this file' }; }
+});
+
 // ---------- plug-in agents: <data folder>/agents/*.json ----------
 const agentsDir = () => path.join(app.getPath('userData'), 'agents');
 let agentPlugins = null;   // { defs: [raw JSON that registered], errors: [{ file, error }] }

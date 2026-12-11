@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Agent Hub</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
   <link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -215,6 +215,15 @@
     <div class="dlg-actions"><button id="phone-reset" class="sm" data-i18n="Make a new link">Make a new link</button></div>
   </dialog>
 
+  <dialog id="files">
+    <div class="disc-head"><h2 data-i18n="Files">Files</h2><span class="muted" id="fl-session"></span><span class="spacer"></span><button id="fl-refresh" class="sm" data-i18n="Refresh">Refresh</button><button id="fl-close" class="sm" data-i18n="Close">Close</button></div>
+    <div class="fl-path"><button id="fl-up" class="sm" title="..">↑</button><input id="fl-dir" autocomplete="off" spellcheck="false"><label class="check small"><input type="checkbox" id="fl-hidden"> <span data-i18n="Hidden files">Hidden files</span></label></div>
+    <div id="fl-body">
+      <div id="fl-list"></div>
+      <div id="fl-view"><div class="fl-vhead"><b id="fl-name"></b><span class="muted small" id="fl-info"></span><span class="spacer"></span><button id="fl-send" class="sm" hidden data-i18n="Send path to session">Send path to session</button><button id="fl-copy" class="sm" hidden data-i18n="Copy path">Copy path</button></div><div id="fl-content"><div class="muted" data-i18n="Pick a file to preview it.">Pick a file to preview it.</div></div></div>
+    </div>
+  </dialog>
+
   <dialog id="changes">
     <div class="disc-head"><h2 data-i18n="Changes">Changes</h2><span class="muted mono" id="chg-branch"></span><span class="spacer"></span><button id="chg-refresh" class="sm" data-i18n="Refresh">Refresh</button><button id="chg-close" class="sm" data-i18n="Close">Close</button></div>
     <div id="chg-body">
@@ -278,6 +287,8 @@
   <script src="about-ui.js"></script>
   <script src="accounts-ui.js"></script>
   <script src="git-ui.js"></script>
+  <script src="lib/files.js"></script>
+  <script src="files-ui.js"></script>
   <script src="phone-ui.js"></script>
   <script src="settings-ui.js"></script>
 </body>

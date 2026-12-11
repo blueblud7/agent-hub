@@ -567,3 +567,23 @@ dialog label { font-size: 11.5px; }
 .acct-plug { display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .acct-plug > div { flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .acct-plug .err { color: var(--dead); }
+
+/* Files panel */
+#files { width: min(1180px, 95vw); height: min(800px, 90vh); }
+#files[open] { display: flex; flex-direction: column; gap: 10px; }
+.fl-path { display: flex; align-items: center; gap: 8px; }
+.fl-path input { flex: 1; font: 12px ui-monospace, "SF Mono", monospace; }
+#fl-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px 1fr; gap: 10px; }
+#fl-list { overflow: auto; display: flex; flex-direction: column; gap: 1px; border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
+.fl-row { display: flex; align-items: center; gap: 6px; text-align: left; padding: 4px 8px; font: 12px ui-monospace, "SF Mono", monospace; background: transparent; border-color: transparent; border-radius: 6px; }
+.fl-row.dir .fl-n { font-weight: 600; }
+.fl-row.on { background: var(--raise); border-color: var(--line-2); }
+.fl-ic { width: 12px; flex: none; color: var(--muted); text-align: center; }
+.fl-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fl-view { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.fl-vhead { display: flex; align-items: baseline; gap: 10px; min-height: 26px; }
+#fl-content { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--term); padding: 10px; }
+.fl-text { margin: 0; font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; tab-size: 2; color: var(--text); }
+.fl-img { display: flex; align-items: center; justify-content: center; height: 100%; box-sizing: border-box; background: repeating-conic-gradient(#8881 0% 25%, transparent 0% 50%) 50% / 16px 16px; }
+.fl-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+#files .err { color: var(--dead); }

@@ -73,6 +73,7 @@ const persist = () => window.hub.saveSessions(sessions);
 // sessions and rooms with a folder on this machine can show their git changes
 const canReview = s => (s.kind === 'local' || s.kind === 'room') && !!s.cwd;
 const isTerm = s => s.kind === 'local' || s.kind === 'ssh';
+const canBrowse = s => (isTerm(s) && s.os !== 'windows') || (s.kind === 'room' && !!s.cwd);
 
 // ---------- init ----------
 (async function init() {
@@ -114,6 +115,7 @@ function createTile(s, { autostart }) {
       <span class="chip hook-chip" hidden>hook</span>
       <span class="spacer"></span>
       ${isTerm(s) ? '<button class="ic" data-act="theme" data-i18n-title="Theme">🎨</button><button class="ic" data-act="restart" data-i18n-title="Restart">↻</button>' : '<button class="ic" data-act="reload" data-i18n-title="Reload">↻</button>'}
+      ${canBrowse(s) ? '<button class="ic" data-act="files" data-i18n-title="Files">🗂</button>' : ''}
       ${canReview(s) ? '<button class="ic" data-act="changes" data-i18n-title="Changes">⎇</button>' : ''}
       <button class="ic" data-act="edit" data-i18n-title="Edit">✎</button>
       <button class="ic" data-act="max" data-i18n-title="Maximize">⤢</button>
@@ -170,6 +172,7 @@ function createTile(s, { autostart }) {
     if (act === 'max') toggleMax(s.id);
     if (act === 'theme') themeMenu(s, b);
     if (act === 'changes') openChanges(s);
+    if (act === 'files') openFiles(s);
     if (act === 'edit') s.kind === 'room' ? openRoomDialog(s) : openDialog(s);
     if (act === 'close') removeSession(s.id);
   });
