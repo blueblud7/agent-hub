@@ -274,6 +274,7 @@ const I18N = {
     'Cannot read this file': '이 파일을 읽을 수 없어요', 'Showing the first {n} entries': '처음 {n}개만 표시해요', 'Showing the first {n} of this file': '파일의 처음 {n}만 표시해요',
     'This image is too large to preview.': '이미지가 너무 커서 미리 볼 수 없어요.', 'This file is not text, so there is no preview.': '텍스트 파일이 아니라 미리 볼 수 없어요.',
     'Files are not available on Windows servers yet': 'Windows 서버에서는 아직 파일 보기를 지원하지 않아요', 'No answer from the server': '서버에서 응답이 없어요',
+    'Rendered': '보기', 'Source': '원문',
     // ollama
     'Model': '모델',
     'Models': '모델',

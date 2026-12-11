@@ -36,6 +36,7 @@ async function flOpen(name) {
   flFile = file;
   $('#fl-list').querySelectorAll('.fl-row').forEach(b => b.classList.toggle('on', b.querySelector('.fl-n').textContent === name && !b.classList.contains('dir')));
   $('#fl-name').textContent = name; $('#fl-info').textContent = '';
+  $('#fl-mode').hidden = true; box.classList.remove('flush');
   box.innerHTML = `<div class="muted">${esc(t('Loading…'))}</div>`;
   const r = await window.hub.filesRead(flWhere(), file);
   if (flFile !== file) return;                       // another file was picked meanwhile
@@ -47,9 +48,58 @@ async function flOpen(name) {
   if (r.type === 'image') { const img = el('img'); img.src = r.dataUrl; img.alt = name; img.onload = () => { $('#fl-info').textContent = `${flSize(r.size)} · ${img.naturalWidth}×${img.naturalHeight}`; }; const wrap = el('div', 'fl-img'); wrap.appendChild(img); box.appendChild(wrap); }
   else if (r.type === 'text') {
     const pre = el('pre', 'fl-text'); pre.textContent = r.text; box.appendChild(pre);
+    if (r.markdown) {
+      const md = flMarkdown(r.text); box.insertBefore(md, pre);
+      const mode = $('#fl-mode'); let source = false;
+      const apply = () => { md.hidden = source; pre.hidden = !source; mode.textContent = t(source ? 'Rendered' : 'Source'); };
+      mode.hidden = false; mode.onclick = () => { source = !source; apply(); }; apply();
+    }
     if (r.truncated) box.appendChild(el('div', 'muted small', esc(t('Showing the first {n} of this file', { n: flSize(Files.TEXT_LIMIT) }))));
   }
+  else if (r.type === 'pdf') {
+    // Chromium's own PDF viewer, in an isolated web view (no access to the app)
+    const wv = document.createElement('webview');
+    wv.setAttribute('src', r.url); wv.setAttribute('plugins', '');   // default session: the PDF viewer stays blank in a custom partition
+    wv.className = 'fl-pdf'; box.classList.add('flush'); box.appendChild(wv);
+  }
   else box.innerHTML = `<div class="muted">${esc(t(r.type === 'toobig' ? 'This image is too large to preview.' : 'This file is not text, so there is no preview.'))}</div>`;
+}
+
+// Markdown → sanitized HTML. The file is untrusted: no scripts, no remote loads; links are handled here.
+function flMarkdown(text) {
+  const div = el('div', 'fl-md');
+  div.innerHTML = DOMPurify.sanitize(marked.parse(text, { gfm: true }), { FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select', 'iframe', 'video', 'audio', 'object', 'embed'], FORBID_ATTR: ['style', 'srcset'] });
+  // task lists keep their checkboxes (read-only); any other input goes
+  div.querySelectorAll('input').forEach(i => { if (i.type === 'checkbox') i.disabled = true; else i.remove(); });
+  const dir = flDir;
+  let loaded = 0;
+  div.querySelectorAll('img').forEach(async img => {
+    const src = img.getAttribute('src') || '';
+    img.removeAttribute('src');
+    if (/^data:image\//i.test(src)) { img.src = src; return; }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//') || loaded++ >= 24) { img.alt = img.alt || src; img.classList.add('blocked'); img.title = src; return; }   // remote images are not fetched
+    const r = await window.hub.filesRead(flWhere(), flResolve(dir, decodeURI(src.split(/[?#]/)[0])));
+    if (r.ok && r.type === 'image') img.src = r.dataUrl; else img.classList.add('blocked');
+  });
+  div.addEventListener('click', e => {
+    const a = e.target.closest('a'); if (!a) return;
+    e.preventDefault();
+    const href = a.getAttribute('href') || '';
+    if (/^https?:\/\//i.test(href)) window.open(href);                       // main process hands it to the browser
+    else if (href.startsWith('#')) div.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`)?.scrollIntoView();
+    else if (!/^[a-z][a-z0-9+.-]*:/i.test(href)) flOpenPath(flResolve(dir, decodeURI(href.split(/[?#]/)[0])));
+  });
+  return div;
+}
+// "docs/../img/a.png" relative to a folder → an absolute path
+function flResolve(dir, rel) {
+  const parts = (rel.startsWith('/') ? rel : dir + '/' + rel).split('/'), out = [];
+  for (const p of parts) { if (p === '..') out.pop(); else if (p && p !== '.') out.push(p); }
+  return '/' + out.join('/');
+}
+async function flOpenPath(file) {
+  await flList(Files.parent(file));
+  flOpen(file.split('/').pop());
 }
 
 $('#fl-close').onclick = () => $('#files').close();

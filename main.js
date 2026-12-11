@@ -641,6 +641,9 @@ ipcMain.handle('settings:set', (_e, { key, value }) => {
   return true;
 });
 // ---------- files: browse and preview a session's folder (read-only; this Mac or over SSH) ----------
+const previewDir = () => path.join(app.getPath('temp'), 'agent-hub-preview');
+const clearPreviews = () => { try { fs.rmSync(previewDir(), { recursive: true, force: true }); } catch {} };
+app.on('will-quit', clearPreviews);
 const filesWhere = async w => {
   if (!w || w.kind !== 'ssh') return { local: true };
   if (!validHost(w.host)) return { error: 'invalid host' };
@@ -668,14 +671,24 @@ ipcMain.handle('files:read', async (_e, { where, file }) => {
   const name = path.basename(String(file)), limit = Files.limitFor(name);
   if (w.host) {
     const r = Files.parseRead((await remoteScript(w.host, 'posix', Files.readScript(file, limit), { timeout: 30000 })).out);
-    return !r.ok || r.type === 'dir' ? r : Files.present(name, Buffer.from(r.b64, 'base64'), r.size);
+    if (!r.ok || r.type === 'dir') return r;
+    const buf = Buffer.from(r.b64, 'base64'), out = Files.present(name, buf, r.size);
+    if (out.type === 'pdf') {            // the viewer needs a file: keep a private copy while the app runs
+      fs.mkdirSync(previewDir(), { recursive: true, mode: 0o700 });
+      const tmp = path.join(previewDir(), `${crypto.randomBytes(8).toString('hex')}.pdf`);
+      fs.writeFileSync(tmp, buf, { mode: 0o600 });
+      out.url = require('url').pathToFileURL(tmp).href;
+    }
+    return out;
   }
   try {
     const st = fs.statSync(file);
     if (st.isDirectory()) return { ok: true, type: 'dir' };
     const fd = fs.openSync(file, 'r'); const buf = Buffer.alloc(Math.min(st.size, limit));
     try { fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
-    return Files.present(name, buf, st.size);
+    const out = Files.present(name, buf, st.size);
+    if (out.type === 'pdf') out.url = require('url').pathToFileURL(fs.realpathSync(file)).href;
+    return out;
   } catch (e) { return { ok: false, error: 'Cannot read this file' }; }
 });
 
@@ -829,6 +842,10 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), webviewTag: true, contextIsolation: true },
   });
   win.loadFile('index.html');
+  // The app is one page: nothing may navigate it away (e.g. a link in a previewed Markdown file).
+  // Web links open in the default browser instead.
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.on('closed', () => { win = null; });
 }
 

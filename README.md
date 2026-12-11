@@ -114,7 +114,7 @@ The built app and `npm start` share sessions and settings. The first time it rea
 
 ## Files
 
-The 🗂 button on a session opens its working folder: browse folders and preview text files and images (PNG, JPEG, GIF, WebP, SVG) without leaving the app. It works for sessions on this Mac and on Linux servers (read over SSH), and is read-only. **Send path to session** types the file's path into that session's prompt so you can ask the agent about it. Text previews stop at 400 KB and images at 6 MB.
+The 🗂 button on a session opens its working folder: browse folders and preview text files, images (PNG, JPEG, GIF, WebP, SVG), Markdown (rendered, with a Source toggle) and PDFs without leaving the app. Markdown is sanitized before it is shown: scripts never run, remote images are not fetched, relative images and links resolve inside the folder, and web links open in your browser. It works for sessions on this Mac and on Linux servers (read over SSH), and is read-only. **Send path to session** types the file's path into that session's prompt so you can ask the agent about it. Text previews stop at 400 KB, images at 6 MB and PDFs at 25 MB.
 
 ## Adding your own agent
 

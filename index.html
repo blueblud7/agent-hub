@@ -220,7 +220,7 @@
     <div class="fl-path"><button id="fl-up" class="sm" title="..">↑</button><input id="fl-dir" autocomplete="off" spellcheck="false"><label class="check small"><input type="checkbox" id="fl-hidden"> <span data-i18n="Hidden files">Hidden files</span></label></div>
     <div id="fl-body">
       <div id="fl-list"></div>
-      <div id="fl-view"><div class="fl-vhead"><b id="fl-name"></b><span class="muted small" id="fl-info"></span><span class="spacer"></span><button id="fl-send" class="sm" hidden data-i18n="Send path to session">Send path to session</button><button id="fl-copy" class="sm" hidden data-i18n="Copy path">Copy path</button></div><div id="fl-content"><div class="muted" data-i18n="Pick a file to preview it.">Pick a file to preview it.</div></div></div>
+      <div id="fl-view"><div class="fl-vhead"><b id="fl-name"></b><span class="muted small" id="fl-info"></span><span class="spacer"></span><button id="fl-mode" class="sm" hidden></button><button id="fl-send" class="sm" hidden data-i18n="Send path to session">Send path to session</button><button id="fl-copy" class="sm" hidden data-i18n="Copy path">Copy path</button></div><div id="fl-content"><div class="muted" data-i18n="Pick a file to preview it.">Pick a file to preview it.</div></div></div>
     </div>
   </dialog>
 
@@ -287,6 +287,8 @@
   <script src="about-ui.js"></script>
   <script src="accounts-ui.js"></script>
   <script src="git-ui.js"></script>
+  <script src="node_modules/marked/marked.min.js"></script>
+  <script src="node_modules/dompurify/dist/purify.js"></script>
   <script src="lib/files.js"></script>
   <script src="files-ui.js"></script>
   <script src="phone-ui.js"></script>
