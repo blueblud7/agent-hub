@@ -30,7 +30,7 @@ npm start
 **Agents & accounts**
 - Knows Claude Code, Codex, Antigravity (agy), Gemini CLI, OpenCode, Cursor Agent, Muse Code and Ollama: which are installed, and whether each CLI says it is signed in.
 - **Log in** opens a terminal that runs that CLI's own login (`claude auth login`, `codex login`, `agy login`, `opencode auth login`, `cursor-agent login`, …) on this machine or on a server. Agent Hub never handles the credentials.
-- Rooms and the usage panel cover Claude Code, Codex and agy (plus Ollama in rooms); the other agents run as sessions for now.
+- Rooms cover Claude Code, Codex, agy, Cursor and Ollama; the usage panel covers Claude Code, Codex and agy. The other agents run as sessions.
 
 **Inbox**
 - Claude Code sessions report state through hooks (passed with `--settings`, your `~/.claude/settings.json` is untouched); remote hooks come back over an SSH reverse tunnel
@@ -111,6 +111,10 @@ Password-only accounts: **Log in with password** opens a terminal for a one-time
 npm run build      # → dist/Agent Hub-darwin-arm64/Agent Hub.app (drag it to Applications)
 ```
 The built app and `npm start` share sessions and settings. The first time it reaches a server on your network, macOS asks to allow **Local Network** access; until you allow it (System Settings → Privacy & Security → Local Network) LAN hosts fail with "No route to host". The build signs with a certificate from your keychain when one exists, so the permission survives rebuilds. It is unsigned (for your own machine) and has no self-update: pull and build again to update it.
+
+## Free talk rooms
+
+Besides Roundtable, Build loop and Group chat, a room can run as **Free talk**: the agents carry the conversation themselves. Each one adds a piece and ends with who goes next; it stops when two speakers in a row propose to end, or at the turn limit (2–40, default 12). Give each participant a one-line character if you like, and write a message at any time to steer it. When the room has a workspace folder, the conversation is saved there as Markdown. Running the room again continues where it stopped.
 
 ## Files
 
