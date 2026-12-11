@@ -650,3 +650,10 @@ dialog label { font-size: 11.5px; }
 .c-preview { user-select: text; cursor: text; }
 .c-copy { position: absolute; top: 5px; right: 5px; padding: 1px 7px; font-size: 10.5px; opacity: 0; transition: opacity .12s; }
 .c-prewrap:hover .c-copy, .c-copy:focus-visible { opacity: 1; }
+
+/* link menu (terminal links) */
+.link-pop { position: fixed; z-index: 70; min-width: 230px; max-width: 420px; padding: 6px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 14px 40px -12px #000a; display: flex; flex-direction: column; gap: 2px; }
+.link-url { font: 11px ui-monospace, "SF Mono", monospace; color: var(--muted); padding: 4px 8px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--line); margin-bottom: 3px; }
+.link-pop button { display: flex; justify-content: space-between; align-items: center; gap: 14px; text-align: left; padding: 6px 8px; border-color: transparent; background: transparent; font-size: 12.5px; }
+.link-pop button:hover, .link-pop button:focus-visible { background: var(--raise); }
+.link-pop kbd { font-size: 10px; }

@@ -120,7 +120,7 @@ Besides Roundtable, Build loop and Group chat, a room can run as **Free talk**: 
 
 The 🗂 button on a session opens its working folder: browse folders and preview text files, images (PNG, JPEG, GIF, WebP, SVG), Markdown (rendered, with a Source toggle), HTML pages (rendered in an isolated web view that cannot reach the app) and PDFs without leaving the app. Markdown is sanitized before it is shown: scripts never run, remote images are not fetched, relative images and links resolve inside the folder, and web links open in your browser. It works for sessions on this Mac and on Linux servers (read over SSH), and is read-only. **Send path to session** types the file's path into that session's prompt so you can ask the agent about it. Text previews stop at 400 KB, images at 6 MB and PDFs at 25 MB.
 
-Links in a terminal are clickable: Claude artifact links open as a web tile beside your sessions, anything else (sign-in links included) opens in your browser, and ⌥-click opens any link as a tile.
+Links in a terminal are clickable. A click shows a small menu: open in your browser (where you are already signed in), open as a web tile beside your sessions, or copy the link, complete even when the terminal wrapped it. ⌘-click opens the browser straight away.
 
 ## Adding your own agent
 

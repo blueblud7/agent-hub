@@ -130,6 +130,7 @@ function createTile(s, { autostart }) {
     const term = new Terminal({
       fontFamily: '"SF Mono", Menlo, "D2Coding", monospace', fontSize: SETTINGS.fontSize, lineHeight: 1.15,
       cursorBlink: true, allowProposedApi: true, scrollback: 5000, macOptionIsMeta: true,
+      linkHandler: { activate: (e, uri) => openTermLink(uri, e) },
       theme: themeOf(s).term,
     });
     const fit = new FitAddon.FitAddon();
@@ -748,17 +749,39 @@ function applyEdit(old, n) {
   if (launchChanged && isTerm(old) && v?.running && confirm(t('Restart this session now to apply the changes?'))) startSession(old.id);
 }
 
-// A link clicked in a terminal. Claude artifacts open as a web tile next to the sessions (you stay in
-// the app); everything else, sign-in links included, goes to the default browser. ⌥-click forces a tile.
-const ARTIFACT_URL = /^https:\/\/claude\.ai\/(artifact|artifacts|public\/artifacts|code\/artifact)\//i;
-function openTermLink(uri, e) {
-  if (!/^https?:\/\//i.test(uri)) return;
-  if (!(e?.altKey || ARTIFACT_URL.test(uri))) return void window.open(uri);
+// A link clicked in a terminal: a small menu at the pointer. The browser is first because that is
+// where you are already signed in; a tile keeps the page next to the sessions; Copy gives the whole
+// link even when the terminal wrapped it over several lines. ⌘-click opens the browser at once.
+function openLinkTile(uri) {
   const have = sessions.find(s => s.kind === 'web' && s.url === uri);
   if (have) return setFocus(have.id, { fromUser: true, reveal: true });
-  let name; try { const u = new URL(uri); name = ARTIFACT_URL.test(uri) ? t('Artifact') : u.host; } catch { return; }
+  let name; try { name = /^https:\/\/claude\.ai\/(artifact|artifacts|public\/artifacts|code\/artifact)\//i.test(uri) ? t('Artifact') : new URL(uri).host; } catch { return; }
   addSession({ id: uid(), kind: 'web', url: uri, name });
 }
+function closeLinkMenu() { document.querySelector('.link-pop')?.remove(); }
+function openTermLink(uri, e) {
+  if (!/^https?:\/\//i.test(uri)) return;
+  if (e?.metaKey || e?.ctrlKey) return void window.open(uri);
+  closeLinkMenu();
+  const pop = el('div', 'link-pop');
+  pop.innerHTML = `<div class="link-url" title="${esc(uri)}">${esc(uri.length > 64 ? uri.slice(0, 44) + '…' + uri.slice(-18) : uri)}</div>
+    <button type="button" data-a="browser">${esc(t('Open in browser'))}<kbd>⌘ click</kbd></button>
+    <button type="button" data-a="tile">${esc(t('Open as a tile here'))}</button>
+    <button type="button" data-a="copy">${esc(t('Copy link'))}</button>`;
+  document.body.appendChild(pop);
+  const x = e?.clientX ?? innerWidth / 2, y = e?.clientY ?? innerHeight / 2, b = pop.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(x, innerWidth - b.width - 8)) + 'px';
+  pop.style.top = Math.max(8, Math.min(y + 10, innerHeight - b.height - 8)) + 'px';
+  pop.querySelectorAll('button').forEach(btn => btn.onclick = () => {
+    const a = btn.dataset.a;
+    if (a === 'copy') { window.hub.copyText(uri); btn.textContent = t('Copied'); return setTimeout(closeLinkMenu, 600); }
+    closeLinkMenu();
+    a === 'tile' ? openLinkTile(uri) : window.open(uri);
+  });
+  pop.querySelector('button').focus();
+}
+window.addEventListener('mousedown', e => { if (!e.target.closest('.link-pop')) closeLinkMenu(); }, true);
+window.addEventListener('keydown', e => { if (e.key === 'Escape') closeLinkMenu(); }, true);
 function addSession(s) {
   if (s.kind === 'ssh' && !s.os) window.hub.sshOs(s.host).then(os => {
     if (os !== 'windows') return;
