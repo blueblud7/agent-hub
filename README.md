@@ -116,6 +116,7 @@ The built app and `npm start` share sessions and settings. The first time it rea
 
 - When the app opens it starts your sessions again (Settings → When the app opens). Server sessions reattach to their tmux session; a local Claude Code session continues its most recent conversation in that folder.
 - Servers reached by a LAN address stop responding once you leave that network. If a server runs Tailscale, Discover servers shows **Use Tailscale address**: it rewrites `HostName` for that server's entries in `~/.ssh/config` (backup first) and adds `HostKeyAlias` so the host key you already trust keeps being used.
+- Local sessions can run in tmux too (the default when tmux is installed): they keep running when you close Agent Hub and reattach when it opens. **This Mac** in Discover servers lists local tmux sessions and running agents.
 - Each account in Discover servers has ✎ (edit) and 🗑 (remove from `~/.ssh/config`).
 
 ## Updating

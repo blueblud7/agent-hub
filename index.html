@@ -104,8 +104,8 @@
           <input name="host" list="hosts" data-i18n-ph="devbox or user@10.0.0.5">
           <datalist id="hosts"></datalist>
         </label>
-        <label class="check"><input type="checkbox" name="tmux" checked> <span data-i18n="Keep alive in tmux (the agent keeps running if you disconnect; reopening reattaches)">Keep alive in tmux (the agent keeps running if you disconnect; reopening reattaches)</span></label>
       </div>
+      <label class="check only term"><input type="checkbox" name="tmux" checked> <span data-i18n="Keep alive in tmux (keeps running when you close Agent Hub; reopening reattaches)">Keep alive in tmux (keeps running when you close Agent Hub; reopening reattaches)</span></label>
 
       <label class="only term"><span data-i18n="Working folder">Working folder</span><input name="cwd" placeholder="~/projects/foo"></label>
       <label class="check only localonly"><input type="checkbox" name="worktree"> <span data-i18n="Work in a new git worktree (its own branch, so agents on the same repo don't collide)">Work in a new git worktree (its own branch, so agents on the same repo don't collide)</span></label>
@@ -188,7 +188,7 @@
       <label class="set-row"><div><b data-i18n="Desktop notifications">Desktop notifications</b><span data-i18n="When a session needs input or finishes a long task">When a session needs input or finishes a long task</span></div><input type="checkbox" id="set-notify"></label>
     </div>
     <div class="set-group"><div class="set-label" data-i18n="Sessions">Sessions</div>
-      <label class="set-row"><div><b data-i18n="Keep server sessions in tmux by default">Keep server sessions in tmux by default</b><span data-i18n="They keep running when you close Agent Hub and reattach later">They keep running when you close Agent Hub and reattach later</span></div><input type="checkbox" id="set-tmux"></label>
+      <label class="set-row"><div><b data-i18n="Keep sessions in tmux by default">Keep sessions in tmux by default</b><span data-i18n="They keep running when you close Agent Hub and reattach later">They keep running when you close Agent Hub and reattach later</span></div><input type="checkbox" id="set-tmux"></label>
       <label class="set-row"><div><b data-i18n="New local sessions start in a git worktree">New local sessions start in a git worktree</b><span data-i18n="Each task gets its own branch when the folder is a repository">Each task gets its own branch when the folder is a repository</span></div><input type="checkbox" id="set-worktree"></label>
     </div>
     <div class="set-group"><div class="set-label" data-i18n="Connections">Connections</div>

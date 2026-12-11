@@ -231,6 +231,16 @@ const RPATH = 'export PATH=$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.npm-globa
 // Remote: ssh -t with a reverse forward (-R) so hooks on the server reach the hub on this machine.
 // The remote command is built with sq()/sqPath() and then quoted once more for the local shell,
 // so folder names, session names or tmux names can never break out of either shell.
+// A session on this machine. With tmux it outlives the app and reopening reattaches, like a server session.
+function localLine(s) {
+  if (s.attach) return `tmux attach -t ${sq(safeName(s.attach))}`;
+  const agent = agentCommand(s, false);
+  if (!s.tmux) return agent;
+  // a running tmux server does not inherit the client env, so export inside; -i keeps .zshrc wrappers
+  const inner = `export AGENT_HUB_SESSION=${sq(s.id)} AGENT_HUB_PORT=${HOOK_PORT}; ${agent ? agent + '; ' : ''}exec ${SHELL} -l -i`;
+  const name = sq(s.tmuxName ? safeName(s.tmuxName) : 'hub-' + slug(s));
+  return `if command -v tmux >/dev/null 2>&1; then tmux new -A -s ${name} ${sq(`${SHELL} -l -i -c ${sq(inner)}`)}; else ${agent || ':'}; fi`;
+}
 function sshLine(s, os = 'posix') {
   if (!validHost(s.host)) throw new Error(`invalid ssh host: ${s.host}`);
   if (os === 'windows') {
@@ -262,6 +272,7 @@ function sshLine(s, os = 'posix') {
 }
 
 // ---------- server discovery: tmux sessions + running agents ----------
+const LOCAL = 'local';   // pseudo-host for "This Mac" in discovery
 const PROBE = String.raw`
 export PATH=$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH
 echo "@INFO|$(id -un)|$(hostname)|$(command -v tmux)|$(command -v claude)|$(command -v codex)|$(command -v agy)|$(command -v curl)|$(command -v ollama)"
@@ -277,7 +288,10 @@ for p in $pids; do
   case " $(echo $pids) " in *" $pp "*) continue;; esac
   tty=$(ps -o tty= -p $p | tr -d ' '); et=$(ps -o etime= -p $p | tr -d ' ')
   cwd=$(readlink /proc/$p/cwd 2>/dev/null)
-  intmux=0; tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -q '^TMUX=' && intmux=1
+  [ -z "$cwd" ] && cwd=$(lsof -a -p $p -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)   # macOS has no /proc
+  intmux=0
+  if [ -r /proc/$p/environ ]; then tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -q '^TMUX=' && intmux=1
+  else ps eww -o command= -p $p 2>/dev/null | grep -q ' TMUX=' && intmux=1; fi
   echo "@P|$p|$tty|$et|$intmux|$cwd|$args"
 done
 command -v python3 >/dev/null 2>&1 && python3 - <<'PYEOF' 2>/dev/null
@@ -313,9 +327,20 @@ for cwd in sorted(cwds):
 PYEOF
 `;
 
+function localScript(script, { timeout = 15000 } = {}) {
+  return new Promise(resolve => {
+    const p = require('child_process').spawn('sh', ['-s'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    const t = setTimeout(() => { try { p.kill(); } catch {} }, timeout);
+    p.stdout.on('data', d => (out += d)); p.stderr.on('data', d => (err += d));
+    p.on('error', e => { clearTimeout(t); resolve({ code: -1, out, err: String(e.message) }); });
+    p.on('close', code => { clearTimeout(t); resolve({ code, out, err }); });
+    p.stdin.end(script);
+  });
+}
 async function probeAlias(alias) {
-  const os = await detectOs(alias);
-  const res = await remoteScript(alias, os, os === 'windows' ? WinSsh.probeScript() : PROBE);
+  const os = alias === LOCAL ? 'posix' : await detectOs(alias);
+  const res = alias === LOCAL ? await localScript(PROBE) : await remoteScript(alias, os, os === 'windows' ? WinSsh.probeScript() : PROBE);
   const out = res.out;
   const r = { alias, os, ok: res.code === 0 || out.includes('@INFO'), error: '', tmux: [], procs: [] };
   if (!r.ok) r.error = (res.err.trim().split('\n').pop() || `exit ${res.code}`).slice(0, 160);
@@ -549,7 +574,7 @@ async function startPty(s, cols, rows) {
   // Run the command with -c instead of typing it: typed input is cut at macOS's 1024-byte canonical
   // limit. Drop into a shell afterwards. (-i keeps .zshrc functions such as claude/codex wrappers.)
   let line;
-  try { line = s.kind === 'ssh' ? sshLine(s, remoteOs) : agentCommand(s, false); }
+  try { line = s.kind === 'ssh' ? sshLine(s, remoteOs) : localLine(s); }
   catch (e) { win?.webContents.send('status', { id: s.id, state: 'exited', detail: String(e.message || e) }); return; }
   const args = line ? ['-l', '-i', '-c', `${line}; exec ${SHELL} -l -i`] : ['-l', '-i'];
   const p = pty.spawn(SHELL, args, {
@@ -616,7 +641,9 @@ ipcMain.handle('init', () => ({ sessions: loadSessions(), hosts: sshHosts(), por
 // Scan every account configured for the same server (HostName) in parallel
 // Stop a process the user chose in server discovery (their own account; pid must be numeric).
 ipcMain.handle('remote:kill', (_e, { host, pid }) => new Promise(res => {
-  if (!validHost(host) || !/^\d+$/.test(String(pid))) return res(false);
+  if (!/^\d+$/.test(String(pid))) return res(false);
+  if (host === LOCAL) { try { process.kill(Number(pid)); return res(true); } catch { return res(false); } }
+  if (!validHost(host)) return res(false);
   detectOs(host).then(os => os === 'windows'
     ? remoteScript(host, 'windows', `Stop-Process -Id ${Number(pid)} -ErrorAction Stop; 'ok'`).then(r => res(r.out.includes('ok')))
     : require('child_process').execFile('ssh', ['-o', 'BatchMode=yes', ...CTL, '--', host, `kill ${pid}`], { timeout: 10000 }, err => res(!err)));
@@ -698,6 +725,7 @@ ipcMain.on('open:localnetwork', () => shell.openExternal('x-apple.systempreferen
 ipcMain.handle('ssh:test', (_e, alias) => testSshHost(alias));
 ipcMain.handle('ssh:hosts', () => sshHosts());
 ipcMain.handle('remote:probe', async (_e, hostname) => {
+  if (hostname === LOCAL) return [await probeAlias(LOCAL)];
   const seen = new Set();
   const aliases = sshHosts().filter(h => h.hostname === hostname && !seen.has(h.user) && seen.add(h.user));
   return Promise.all(aliases.map(h => probeAlias(h.alias)));

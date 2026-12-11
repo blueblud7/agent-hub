@@ -55,7 +55,10 @@ const SETTINGS = { fontSize: 12.5, notifications: true, tmuxDefault: true, workt
 let sessions = [];
 let hosts = [];          // [{ alias, hostname, user }]
 const hostOf = alias => hosts.find(h => h.alias === alias);
-const shortHost = hn => /^\d+\.\d+\.\d+\.(\d+)$/.test(hn) ? '.' + hn.split('.').pop() : hn;
+const shortHost = hn => hn === 'local' ? 'Mac' : /^\d+\.\d+\.\d+\.(\d+)$/.test(hn) ? '.' + hn.split('.').pop() : hn;
+// where a discovered session opens: a server account, or this Mac
+const whereOf = r => r.alias === 'local' ? { kind: 'local' } : { kind: 'ssh', host: r.alias };
+const sameWhere = (s, r) => r.alias === 'local' ? s.kind === 'local' : s.kind === 'ssh' && s.host === r.alias;
 const views = new Map();   // id -> { tile, term, fit, webview, running }
 const status = new Map();  // id -> { state, detail, hook }
 const inbox = new Map();   // id -> { kind: 'waiting'|'done', detail, ts }
@@ -196,7 +199,7 @@ function metaLabel(s) {
   if (s.kind === 'web') return t('Web') + ' · ' + new URL(s.url).host;
   if (s.kind === 'room') return roomMeta(s);
   const h = hostOf(s.host);
-  const where = s.kind === 'ssh' ? `${h ? h.user + '@' + shortHost(h.hostname) : s.host}${s.os === 'windows' ? ' · Windows' : s.attach ? ' · tmux:' + s.attach : s.tmux ? ' · tmux' : ''}` : 'local';
+  const where = s.kind === 'ssh' ? `${h ? h.user + '@' + shortHost(h.hostname) : s.host}${s.os === 'windows' ? ' · Windows' : s.attach ? ' · tmux:' + s.attach : s.tmux ? ' · tmux' : ''}` : s.attach ? 'local · tmux:' + s.attach : s.tmux ? 'local · tmux' : 'local';
   return `${AGENT_LABEL[s.agent] || s.agent}${s.model ? ' ' + s.model : ''}${s.resume ? ' ↻' : ''} · ${where}${s.cwd ? ' · ' + s.cwd : ''}`;
 }
 function startHint(s) {
@@ -647,7 +650,8 @@ function openDialog(existing) {
       form.command.value = existing.command || '';
       form.cwd.value = existing.cwd || '';
       form.theme.value = existing.theme || '';
-      if (existing.kind === 'ssh') { form.host.value = existing.host || ''; form.tmux.checked = existing.tmux !== false; }
+      if (existing.kind === 'ssh') form.host.value = existing.host || '';
+      form.tmux.checked = existing.kind === 'ssh' ? existing.tmux !== false : !!existing.tmux;
     }
   }
   syncDialog();
@@ -672,8 +676,8 @@ dlg.addEventListener('close', () => {
     if (kind === 'ssh') {
       s.host = f.host.value.trim();
       if (!s.host) return alert(t('Enter a host'));
-      s.tmux = f.tmux.checked;
     }
+    s.tmux = f.tmux.checked;
     s.name = f.name.value.trim() || `${s.agent === 'ollama' ? s.model : AGENT_LABEL[s.agent]}${kind === 'ssh' ? '@' + s.host : ''}`;
     if (f.theme.value) s.theme = f.theme.value;
   }
@@ -742,6 +746,7 @@ function renderServerButtons() {
     return `<div class="srv-card" data-hn="${esc(hn)}"><button type="button" class="srv-scan" data-hn="${esc(hn)}" title="${esc(t('Scan this server'))}"><b>${esc(shortHost(hn))}</b> <span>${esc(hn)}${SshConfig.isTailscale(hn) ? ' · Tailscale' : ''}</span></button>
       ${accts.map(a => `<div class="srv-acct"><span>${esc(a)}</span><button type="button" class="ic" data-edit="${esc(a)}" title="${esc(t('Edit'))}">✎</button><button type="button" class="ic" data-del="${esc(a)}" title="${esc(t('Remove from ssh config'))}">🗑</button></div>`).join('')}</div>`;
   }).join('') || `<div class="muted">${t('No hosts in ~/.ssh/config')}</div>`;
+  $('#disc-servers').insertAdjacentHTML('afterbegin', `<div class="srv-card" data-hn="local"><button type="button" class="srv-scan" data-hn="local" title="${esc(t('tmux sessions and agents running on this Mac'))}"><b>${esc(t('This Mac'))}</b> <span>local</span></button></div>`);
   const box = $('#disc-servers');
   box.querySelectorAll('.srv-scan').forEach(b => b.onclick = () => probe(b.dataset.hn));
   box.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openServerForm(b.dataset.edit));
@@ -854,8 +859,9 @@ async function probe(hn) {
     const tools = r.ok ? (r.os === 'windows' ? '<span class="tool on">windows</span>' : '') + ['claude', 'codex', 'agy', 'ollama'].map(a => `<span class="tool ${r.has?.[a] ? 'on' : ''}">${a}</span>`).join('') + ['gemini', 'opencode', 'cursor', 'muse'].filter(a => r.has?.[a]).map(a => `<span class="tool on">${a}</span>`).join('') + `<span class="tool ${r.hasTmux ? 'on' : ''}">tmux</span>` : '';
     sec.innerHTML = `<div class="acct-head"><b>${esc(r.alias)}</b><button type="button" class="ic" data-srv="edit" title="${esc(tr('Edit'))}">✎</button><button type="button" class="ic" data-srv="del" title="${esc(tr('Remove from ssh config'))}">🗑</button><span class="muted">${esc(r.user || '')}@${esc(hn)}</span>${tools}<span class="spacer"></span>
       ${r.ok ? `<span class="new-btns">${t('New:')} ${['claude', 'codex', 'agy', 'gemini', 'opencode', 'cursor', 'muse', 'shell'].filter(a => a === 'shell' || r.has?.[a]).map(a => `<button type="button" data-new="${a}">${AGENT_LABEL[a]}</button>`).join('')}</span>` : ''}</div>`;
-    sec.querySelector('[data-srv="edit"]').onclick = () => openServerForm(r.alias);
-    sec.querySelector('[data-srv="del"]').onclick = () => removeServer(r.alias);
+    if (r.alias === 'local') { sec.querySelectorAll('[data-srv]').forEach(b => b.remove()); sec.querySelector('.acct-head b').textContent = t('This Mac'); }
+    else sec.querySelector('[data-srv="edit"]').onclick = () => openServerForm(r.alias);
+    if (r.alias !== 'local') sec.querySelector('[data-srv="del"]').onclick = () => removeServer(r.alias);
     if (!r.ok) {
       const err = el('div', 'err', esc(t('Connection failed: {e}', { e: r.error })));
       if (/No route to host/i.test(r.error)) {
@@ -878,13 +884,13 @@ async function probe(hn) {
     if (r.ok && r.os === 'windows') sec.appendChild(el('div', 'muted small win-note', esc(t('Windows server: sessions run in PowerShell without tmux, so they end when Agent Hub closes. Server-side usage and room participants (except Ollama) are not supported yet.'))));
     const rows = el('div', 'rows');
     for (const t of r.tmux) {
-      const open = sessions.some(s => s.kind === 'ssh' && s.host === r.alias && (s.attach === t.name || (s.tmuxName || 'hub-' + slugify(s)) === t.name));
+      const open = sessions.some(s => sameWhere(s, r) && (s.attach || (s.kind === 'ssh' ? s.tmux !== false : s.tmux)) && (s.attach === t.name || (s.tmuxName || 'hub-' + slugify(s)) === t.name));
       const row = el('div', 'row');
       row.innerHTML = `<span class="kind tmux">tmux</span><b>${esc(t.name)}</b><span class="muted">${esc(t.cmd)} · ${esc(t.cwd)}${t.attached ? esc(tr(' · {n} attached', { n: t.attached })) : ''}</span><span class="spacer"></span>
         ${open ? `<span class="muted">${tr('Open')}</span>` : `<button type="button" class="primary sm">${tr('Attach')}</button>`}`;
       row.querySelector('button')?.addEventListener('click', () => {
         const agent = /claude/.test(t.cmd) ? 'claude' : /codex/.test(t.cmd) ? 'codex' : /agy/.test(t.cmd) ? 'agy' : (/claude|codex|agy/.exec(t.name)?.[0] || 'shell');
-        addSession({ id: uid(), kind: 'ssh', host: r.alias, attach: t.name, agent, name: `${t.name} · ${shortHost(hn)}` });
+        addSession({ id: uid(), ...whereOf(r), attach: t.name, agent, name: `${t.name} · ${shortHost(hn)}` });
         disc.close();
       });
       rows.appendChild(row);
@@ -899,7 +905,7 @@ async function probe(hn) {
         ${agent === 'claude' && (r.convos || []).some(c => c.cwd === p.cwd) ? `<button type="button" class="sm primary" data-resume>${esc(t('Resume here ▾'))}</button>` : ''}
         <button type="button" class="sm" data-new>${esc(t('New {a} here', { a: AGENT_LABEL[agent] }))}</button>`;
       row.querySelector('[data-new]').onclick = () => {
-        addSession({ id: uid(), kind: 'ssh', host: r.alias, agent, cwd: p.cwd, tmux: !!r.hasTmux, name: `${folder} · ${shortHost(hn)}` });
+        addSession({ id: uid(), ...whereOf(r), agent, cwd: p.cwd, tmux: !!r.hasTmux, name: `${folder} · ${shortHost(hn)}` });
         disc.close();
       };
       rows.appendChild(row);
@@ -919,7 +925,7 @@ async function probe(hn) {
             const ok = await window.hub.remoteKill(r.alias, p.pid);
             if (!ok && !confirm(t('Could not stop the original process. Resume anyway?'))) { b.disabled = false; return; }
           }
-          addSession({ id: uid(), kind: 'ssh', host: r.alias, agent: 'claude', cwd: p.cwd, tmux: !!r.hasTmux, resume: c.id, name: `${(c.title || folder).slice(0, 24)} · ${shortHost(hn)}` });
+          addSession({ id: uid(), ...whereOf(r), agent: 'claude', cwd: p.cwd, tmux: !!r.hasTmux, resume: c.id, name: `${(c.title || folder).slice(0, 24)} · ${shortHost(hn)}` });
           disc.close();
         });
         rows.appendChild(panel);
@@ -929,7 +935,7 @@ async function probe(hn) {
       const row = el('div', 'row ollama-row');
       row.innerHTML = `<span class="kind tmux">ollama</span><span class="muted">${esc(t('Models'))}:</span>` + r.ollamaModels.map(m => `<button type="button" class="sm" data-om="${esc(m)}">${esc(m)}</button>`).join('');
       row.querySelectorAll('[data-om]').forEach(b => b.onclick = () => {
-        addSession({ id: uid(), kind: 'ssh', host: r.alias, agent: 'ollama', model: b.dataset.om, tmux: !!r.hasTmux, name: `${b.dataset.om} · ${shortHost(hn)}` });
+        addSession({ id: uid(), ...whereOf(r), agent: 'ollama', model: b.dataset.om, tmux: !!r.hasTmux, name: `${b.dataset.om} · ${shortHost(hn)}` });
         disc.close();
       });
       rows.appendChild(row);
@@ -938,7 +944,7 @@ async function probe(hn) {
     sec.appendChild(rows);
     sec.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
       const agent = b.dataset.new;
-      addSession({ id: uid(), kind: 'ssh', host: r.alias, agent, tmux: !!r.hasTmux, os: r.os === 'windows' ? 'windows' : undefined, name: `${AGENT_LABEL[agent]} · ${r.alias}` });
+      addSession({ id: uid(), ...whereOf(r), agent, tmux: !!r.hasTmux, os: r.os === 'windows' ? 'windows' : undefined, name: `${AGENT_LABEL[agent]} · ${r.alias}` });
       disc.close();
     });
     box.appendChild(sec);
