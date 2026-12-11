@@ -23,6 +23,7 @@ function openLogin(agent, host) {
 }
 
 function renderAccounts() {
+  renderPluginErrors();
   const host = $('#acct-where').value === 'local' ? null : $('#acct-where').value;
   const list = $('#acct-list');
   list.innerHTML = '';
@@ -67,3 +68,9 @@ $('#acct-where').onchange = renderAccounts;
 $('#empty-disc').onclick = () => openDiscovery();
 $('#empty-room').onclick = () => openRoomDialog();
 setTimeout(refreshAccounts, 1500);
+
+// plug-in agents: open the folder; show files that failed to load
+$('#acct-plug-open').onclick = async () => { const p = await window.hub.agentsFolder(); $('#acct-plug-msg').textContent = p; };
+function renderPluginErrors() {
+  $('#acct-plug-msg').innerHTML = pluginErrors.map(e => `<div class="err">${esc(e.file)}: ${esc(e.error)}</div>`).join('');
+}

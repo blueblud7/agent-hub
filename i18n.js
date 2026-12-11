@@ -267,6 +267,8 @@ const I18N = {
     'Continue the last local conversation': '로컬 대화 이어서 열기', 'Claude Code on this Mac reopens its most recent conversation in that folder.': '이 Mac의 Claude Code가 그 폴더의 마지막 대화를 다시 열어요.',
     'Appearance': '화면 모드', 'System': '시스템', 'Light': '라이트', 'Dark': '다크',
     'This Mac': '이 Mac', 'tmux sessions and agents running on this Mac': '이 Mac에서 돌고 있는 tmux 세션과 에이전트',
+    'Add your own agent': '내 에이전트 추가', 'Open agents folder': 'agents 폴더 열기',
+    'Put a small JSON file (id, label, run; optionally login, status, okPattern, mark, color) in the agents folder, then reopen Agent Hub. Copy example.json.sample to start.': 'agents 폴더에 작은 JSON 파일(id, label, run 필수. login, status, okPattern, mark, color 선택)을 넣고 Agent Hub를 다시 열면 돼요. example.json.sample 을 복사해서 시작하세요.',
     // ollama
     'Model': '모델',
     'Models': '모델',

@@ -10,6 +10,7 @@ function badge(id, cls = '') {
   const a = Agents.get(id) || Agents.get('custom');
   return `<span class="badge ${cls}" style="--c:${a.color}" title="${esc(a.label)}">${esc(a.mark)}</span>`;
 }
+let pluginErrors = [];
 const STATE_KEY = { starting: 'Starting', working: 'Working', waiting: 'Needs input', idle: 'Idle', exited: 'Exited', stopped: 'Stopped', web: 'Web' };
 const stateLabel = st => t(STATE_KEY[st] || st);
 
@@ -79,6 +80,13 @@ const isTerm = s => s.kind === 'local' || s.kind === 'ssh';
   if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r));
   const info = await window.hub.init();
   Object.assign(SETTINGS, info.settings);
+  // plug-in agents from the data folder's agents/ directory
+  pluginErrors = info.agentPlugins?.errors || [];
+  for (const def of info.agentPlugins?.defs || []) {
+    const a = Agents.register(def).agent; if (!a) continue;
+    AGENT_LABEL[a.id] = a.label;
+    const opt = new Option(a.label, a.id); form.agent.insertBefore(opt, form.agent.querySelector('option[value="shell"]'));
+  }
   sessions = info.sessions;
   hosts = info.hosts;
   $('#hosts').innerHTML = hosts.map(h => `<option value="${esc(h.alias)}">${esc(h.user)}@${esc(h.hostname)}</option>`).join('');
@@ -856,9 +864,9 @@ async function probe(hn) {
   }
   for (const r of results) {
     const sec = el('section', 'acct');
-    const tools = r.ok ? (r.os === 'windows' ? '<span class="tool on">windows</span>' : '') + ['claude', 'codex', 'agy', 'ollama'].map(a => `<span class="tool ${r.has?.[a] ? 'on' : ''}">${a}</span>`).join('') + ['gemini', 'opencode', 'cursor', 'muse'].filter(a => r.has?.[a]).map(a => `<span class="tool on">${a}</span>`).join('') + `<span class="tool ${r.hasTmux ? 'on' : ''}">tmux</span>` : '';
+    const tools = r.ok ? (r.os === 'windows' ? '<span class="tool on">windows</span>' : '') + ['claude', 'codex', 'agy', 'ollama'].map(a => `<span class="tool ${r.has?.[a] ? 'on' : ''}">${a}</span>`).join('') + ['gemini', 'opencode', 'cursor', 'muse', ...Agents.plugins().map(a => a.id)].filter(a => r.has?.[a]).map(a => `<span class="tool on">${a}</span>`).join('') + `<span class="tool ${r.hasTmux ? 'on' : ''}">tmux</span>` : '';
     sec.innerHTML = `<div class="acct-head"><b>${esc(r.alias)}</b><button type="button" class="ic" data-srv="edit" title="${esc(tr('Edit'))}">✎</button><button type="button" class="ic" data-srv="del" title="${esc(tr('Remove from ssh config'))}">🗑</button><span class="muted">${esc(r.user || '')}@${esc(hn)}</span>${tools}<span class="spacer"></span>
-      ${r.ok ? `<span class="new-btns">${t('New:')} ${['claude', 'codex', 'agy', 'gemini', 'opencode', 'cursor', 'muse', 'shell'].filter(a => a === 'shell' || r.has?.[a]).map(a => `<button type="button" data-new="${a}">${AGENT_LABEL[a]}</button>`).join('')}</span>` : ''}</div>`;
+      ${r.ok ? `<span class="new-btns">${t('New:')} ${['claude', 'codex', 'agy', 'gemini', 'opencode', 'cursor', 'muse', ...Agents.plugins().map(a => a.id), 'shell'].filter(a => a === 'shell' || r.has?.[a]).map(a => `<button type="button" data-new="${a}">${AGENT_LABEL[a]}</button>`).join('')}</span>` : ''}</div>`;
     if (r.alias === 'local') { sec.querySelectorAll('[data-srv]').forEach(b => b.remove()); sec.querySelector('.acct-head b').textContent = t('This Mac'); }
     else sec.querySelector('[data-srv="edit"]').onclick = () => openServerForm(r.alias);
     if (r.alias !== 'local') sec.querySelector('[data-srv="del"]').onclick = () => removeServer(r.alias);

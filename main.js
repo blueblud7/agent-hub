@@ -340,7 +340,9 @@ function localScript(script, { timeout = 15000 } = {}) {
 }
 async function probeAlias(alias) {
   const os = alias === LOCAL ? 'posix' : await detectOs(alias);
-  const res = alias === LOCAL ? await localScript(PROBE) : await remoteScript(alias, os, os === 'windows' ? WinSsh.probeScript() : PROBE);
+  // also look for plug-in agents' programs (names are validated to plain program names)
+  const probe = PROBE.replace('gemini opencode cursor-agent muse', ['gemini', 'opencode', 'cursor-agent', 'muse', ...Agents.plugins().map(a => a.bin)].join(' '));
+  const res = alias === LOCAL ? await localScript(probe) : await remoteScript(alias, os, os === 'windows' ? WinSsh.probeScript() : probe);
   const out = res.out;
   const r = { alias, os, ok: res.code === 0 || out.includes('@INFO'), error: '', tmux: [], procs: [] };
   if (!r.ok) r.error = (res.err.trim().split('\n').pop() || `exit ${res.code}`).slice(0, 160);
@@ -637,7 +639,31 @@ ipcMain.handle('settings:set', (_e, { key, value }) => {
   fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
   return true;
 });
-ipcMain.handle('init', () => ({ sessions: loadSessions(), hosts: sshHosts(), port: HOOK_PORT, home: os.homedir(), settings: getSettings() }));
+// ---------- plug-in agents: <data folder>/agents/*.json ----------
+const agentsDir = () => path.join(app.getPath('userData'), 'agents');
+let agentPlugins = null;   // { defs: [raw JSON that registered], errors: [{ file, error }] }
+function loadAgentPlugins() {
+  agentPlugins = { defs: [], errors: [] };
+  let files = [];
+  try { files = fs.readdirSync(agentsDir()).filter(f => f.endsWith('.json')).sort(); } catch {}
+  for (const f of files.slice(0, 50)) {
+    try {
+      const def = JSON.parse(fs.readFileSync(path.join(agentsDir(), f), 'utf8'));
+      const r = Agents.register(def);
+      if (r.error) agentPlugins.errors.push({ file: f, error: r.error }); else agentPlugins.defs.push(def);
+    } catch (e) { agentPlugins.errors.push({ file: f, error: 'not valid JSON' }); }
+  }
+  return agentPlugins;
+}
+const AGENT_EXAMPLE = { id: 'my-agent', label: 'My Agent', run: 'my-agent', login: 'my-agent login', status: 'my-agent whoami', okPattern: 'logged in', mark: 'MA', color: '#8b5cf6' };
+ipcMain.handle('agents:folder', () => {
+  fs.mkdirSync(agentsDir(), { recursive: true });
+  const sample = path.join(agentsDir(), 'example.json.sample');
+  if (!fs.existsSync(sample)) fs.writeFileSync(sample, JSON.stringify(AGENT_EXAMPLE, null, 2) + '\n');
+  shell.openPath(agentsDir());
+  return agentsDir().replace(os.homedir(), '~');
+});
+ipcMain.handle('init', () => ({ sessions: loadSessions(), hosts: sshHosts(), port: HOOK_PORT, home: os.homedir(), settings: getSettings(), agentPlugins: agentPlugins || loadAgentPlugins() }));
 // Scan every account configured for the same server (HostName) in parallel
 // Stop a process the user chose in server discovery (their own account; pid must be numeric).
 ipcMain.handle('remote:kill', (_e, { host, pid }) => new Promise(res => {

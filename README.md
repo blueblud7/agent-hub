@@ -112,6 +112,18 @@ npm run build      # → dist/Agent Hub-darwin-arm64/Agent Hub.app (drag it to A
 ```
 The built app and `npm start` share sessions and settings. The first time it reaches a server on your network, macOS asks to allow **Local Network** access; until you allow it (System Settings → Privacy & Security → Local Network) LAN hosts fail with "No route to host". The build signs with a certificate from your keychain when one exists, so the permission survives rebuilds. It is unsigned (for your own machine) and has no self-update: pull and build again to update it.
 
+## Adding your own agent
+
+Any CLI agent can be added without changing the code. Put one JSON file per agent in the `agents` folder of the data directory (**Agents & accounts → Open agents folder**) and reopen Agent Hub:
+
+```json
+{ "id": "my-agent", "label": "My Agent", "run": "my-agent",
+  "login": "my-agent login", "status": "my-agent whoami", "okPattern": "logged in",
+  "mark": "MA", "color": "#8b5cf6" }
+```
+
+Only `id`, `label` and `run` are required. The agent then appears in New session, in Agents & accounts (with Log in and, when `status` and `okPattern` are given, its sign-in state) and in Discover servers when its program is installed there. Plug-in agents run as sessions; rooms and usage stay limited to the built-in agents. MCP servers and plugins are not managed here: each CLI keeps using its own configuration.
+
 ## Reopening and working away from your network
 
 - When the app opens it starts your sessions again (Settings → When the app opens). Server sessions reattach to their tmux session; a local Claude Code session continues its most recent conversation in that folder.

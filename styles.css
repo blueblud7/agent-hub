@@ -563,3 +563,7 @@ dialog label { font-size: 11.5px; }
   button:hover { border-color: var(--line-2); }
 }
 .tile .xterm .xterm-viewport { background-color: var(--t-bg, var(--term)) !important; }
+
+.acct-plug { display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.acct-plug > div { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.acct-plug .err { color: var(--dead); }
