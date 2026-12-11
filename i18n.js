@@ -277,6 +277,7 @@ const I18N = {
     'Rendered': '보기', 'Source': '원문',
     'same account in {n} places': '같은 계정 · {n}곳', 'unknown': '알 수 없음',
     'Artifact': '아티팩트',
+    'API equiv.': 'API 환산', 'Estimate at API prices, reported by Claude Code. On a subscription plan this is not charged; it only shows how much usage the room consumed.': 'Claude Code가 알려 주는 API 요금 기준 추정치예요. 구독 요금제에서는 청구되지 않고, 룸이 사용량을 얼마나 썼는지 가늠하는 용도입니다.',
     // ollama
     'Model': '모델',
     'Models': '모델',

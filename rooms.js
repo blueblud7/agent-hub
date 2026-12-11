@@ -73,7 +73,9 @@ function roomPost(s, text) { window.hub.roomRun(roomCfg(s), text); inbox.delete(
 
 function setRoomCost(id, cost) {
   const v = views.get(id); if (!v?.room) return;
-  v.room.cost.textContent = cost ? `$${cost.toFixed(2)}` : '';
+  // Claude Code reports what the tokens would cost at API prices; on a subscription nothing extra is billed.
+  v.room.cost.textContent = cost ? `≈ $${cost.toFixed(2)} ${t('API equiv.')}` : '';
+  v.room.cost.title = cost ? t('Estimate at API prices, reported by Claude Code. On a subscription plan this is not charged; it only shows how much usage the room consumed.') : '';
 }
 
 function upsertMsg(id, m) {
@@ -97,7 +99,7 @@ function upsertMsg(id, m) {
   else node.innerHTML = `
     <div class="m-head"><i></i><b>${esc(m.from)}</b>${m.role && !['member', 'user', 'debater'].includes(m.role) ? `<span class="m-role">${esc(t(m.role))}</span>` : ''}
       ${m.status === 'streaming' ? `<span class="m-live">${esc(t('thinking…'))}</span>` : ''}<span class="spacer"></span>
-      ${m.cost ? `<span class="muted">$${m.cost.toFixed(3)}</span>` : ''}<span class="muted">${new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+      ${m.cost ? `<span class="muted" title="${esc(t('Estimate at API prices, reported by Claude Code. On a subscription plan this is not charged; it only shows how much usage the room consumed.'))}">≈ $${m.cost.toFixed(3)}</span>` : ''}<span class="muted">${new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
     ${m.tools?.length ? `<div class="m-tools">${m.tools.slice(-6).map(x => `<span>⚙ ${esc(x)}</span>`).join('')}</div>` : ''}
     <div class="m-body">${md(m.text || '')}</div>
     ${m.error ? `<div class="m-err">⚠️ ${esc(m.error)}</div>` : ''}`;
