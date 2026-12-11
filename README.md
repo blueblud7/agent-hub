@@ -114,7 +114,7 @@ The built app and `npm start` share sessions and settings. The first time it rea
 
 ## Free talk rooms
 
-Besides Roundtable, Build loop and Group chat, a room can run as **Free talk**: the agents carry the conversation themselves. Each one adds a piece and ends with who goes next; it stops when two speakers in a row propose to end, or at the turn limit (2–40, default 12). Give each participant a one-line character if you like, and write a message at any time to steer it. When the room has a workspace folder, the conversation is saved there as Markdown. Running the room again continues where it stopped.
+Besides Roundtable, Build loop and Group chat, a room can run as **Free talk**: the agents carry the conversation themselves. Each one adds a piece and ends with who goes next; it stops when two speakers in a row propose to end, or at the turn limit (2–40, default 12). Give each participant a one-line character if you like, and write a message at any time to steer it. With **interjections** on (the default), the others listen to every turn and may cut in right away to correct a mistake or ask for a change; whoever they address answers before the talk moves on. Listeners with nothing to say stay silent, but each turn then costs one call per participant. When the room has a workspace folder, the conversation is saved there as Markdown. Running the room again continues where it stopped.
 
 ## Files
 

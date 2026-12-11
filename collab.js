@@ -237,7 +237,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
       room = { ...cfg, messages: saved?.messages || [], status: 'idle', cost: saved?.cost || 0, ctl: null };
       rooms.set(cfg.id, room);
     }
-    Object.assign(room, { verify: cfg.verify || '', name: cfg.name, mode: cfg.mode, task: cfg.task, cwd: cfg.cwd ? cfg.cwd.replace(/^~(?=\/|$)/, os.homedir()) : '', rounds: cfg.rounds, allowEdits: cfg.allowEdits, participants: cfg.participants });
+    Object.assign(room, { verify: cfg.verify || '', name: cfg.name, mode: cfg.mode, task: cfg.task, cwd: cfg.cwd ? cfg.cwd.replace(/^~(?=\/|$)/, os.homedir()) : '', rounds: cfg.rounds, allowEdits: cfg.allowEdits, interject: cfg.interject !== false, participants: cfg.participants });
     return room;
   }
 
@@ -450,6 +450,18 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
     return last;
   }
 
+  // A listener is asked whether something cannot wait. Nothing is shown unless it speaks up.
+  async function interjection(room, p, prompt) {
+    if (room.ctl?.stopped) return null;
+    const h = { delta() {}, tool() {} };
+    room.ctl.active.add(h);
+    try {
+      const r = await ADAPTERS[p.kind](p, systemPrompt(room, p), prompt, h, room);
+      room.cost += r.cost || 0;
+      return Talk.parseInterjection(r.text);
+    } catch { return null; } finally { room.ctl.active.delete(h); }
+  }
+
   // Free talk: the agents run the conversation themselves. Each turn ends with "NEXT: @Name" (who
   // continues) or "NEXT: END". It stops at the turn limit, or when two speakers in a row say END.
   async function talk(room) {
@@ -457,7 +469,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
     const N = Math.max(2, Math.min(40, Number(room.rounds) || 12));
     const lastUser = [...room.messages].reverse().find(m => m.kind === 'user');
     let p = ps.find(x => new RegExp('@' + x.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])', 'i').test(lastUser?.text || '')) || ps[0];
-    let endVotes = 0, failures = 0, turns = 0, why = `the limit of ${N} turns`;
+    let endVotes = 0, failures = 0, turns = 0, why = `the limit of ${N} turns`, pressed = false;
     const needEnd = Math.min(2, ps.length);
     while (turns < N) {
       turns++;
@@ -466,6 +478,7 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
       const prompt = `SETUP / TOPIC:\n${room.task}\n\nConversation so far:\n\n${transcript(room, { max: 40000 }) || '(nothing yet — you open)'}\n\n`
         + `Turn ${turns} of at most ${N}. Continue as ${p.name}: add the next piece (a few paragraphs at most), move things forward, do not repeat or summarize what is already there.`
         + ` Messages from "You" are the user steering the conversation: follow them.`
+        + (pressed ? ' Others interjected right after the last turn (see the end of the conversation). Deal with that first: make the fix or revision they asked for, or say briefly why not, then continue.' : '')
         + `${turns >= N - 1 ? ' The turn limit is close: bring it to a close.' : ''}`
         + `\n\nEnd with one last line, exactly "NEXT: @Name" to choose who continues (${others || 'nobody else'}), or "NEXT: END" if it is complete${endVotes ? ' (the previous speaker proposed to end; agree only if you do)' : ''}.`;
       try {
@@ -475,8 +488,22 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
         if (room.ctl.stopped) throw e;
         if (++failures >= ps.length) throw new Error(`every participant failed in a row (last: ${String(e.message || e).slice(0, 120)})`);
       }
+      // The others were listening: anyone with something that cannot wait (a mistake, an objection, a
+      // change they want) speaks up now, and whoever they address answers before the talk moves on.
+      let target = null; pressed = false;
+      if (room.interject && parsed && !parsed.end && ps.length > 1 && turns < N && !room.ctl.stopped) {
+        send('room:status', { id: room.id, status: room.status, detail: 'the others are reading…', cost: room.cost });
+        const said = (await Promise.all(ps.filter(x => x.id !== p.id).map(async o => ({ o, text: await interjection(room, o,
+          `SETUP / TOPIC:\n${room.task}\n\nConversation so far:\n\n${transcript(room, { max: 40000 })}\n\n`
+          + `${p.name} just spoke and you were listening. Is there something that cannot wait: a mistake to correct, an objection, or a concrete change you want ${p.name} or someone else to make?`
+          + ` If so, interject now in at most four sentences, starting with @Name of who should act. If not, reply with exactly PASS.`
+          + ` Do not interject to agree, praise, or to continue the piece yourself: your own turn will come.`) })))).filter(x => x.text);
+        if (room.ctl.stopped) throw new Error('stopped');
+        for (const x of said) addMsg(room, { from: x.o.name, pid: x.o.id, role: x.o.role, kind: 'agent', status: 'done', text: x.text, interject: true });
+        if (said.length) { pressed = true; target = Talk.addressed(said[0].text, ps, said[0].o) || p; save(room); }
+      }
       if (parsed?.end) { if (++endVotes >= needEnd) { why = 'the agents agreed it was complete'; break; } } else endVotes = 0;
-      p = (parsed && !parsed.end && parsed.next) || Talk.after(ps, p);
+      p = target || (parsed && !parsed.end && parsed.next) || Talk.after(ps, p);
     }
     let saved = '';
     if (room.cwd && fs.existsSync(room.cwd)) {

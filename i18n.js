@@ -282,6 +282,7 @@ const I18N = {
     'The agents run the conversation themselves: each one adds a piece and picks who goes next, until they agree it is done or the turn limit is reached. Give each a character if you like. You can drop in a message at any time.': '에이전트들이 스스로 대화를 이어 가요. 각자 한 부분을 보태고 다음 사람을 고르며, 끝났다고 합의하거나 최대 발언 수에 닿으면 멈춥니다. 원하면 참가자마다 캐릭터를 주세요. 중간에 언제든 한마디 넣을 수 있어요.',
     'Browse…': '찾아보기…', 'Choose a folder': '폴더 선택', 'New folder name': '새 폴더 이름', 'Create folder': '폴더 만들기', 'Use this folder': '이 폴더 사용', 'Connecting…': '접속하는 중…', 'No folders in here': '이 안에 폴더가 없어요',
     'That folder name does not work': '쓸 수 없는 폴더 이름이에요', 'Could not create the folder': '폴더를 만들지 못했어요', 'A file or folder with that name already exists': '같은 이름의 파일이나 폴더가 이미 있어요',
+    'interjects': '끼어듦', 'Let the others interject after each turn (they can correct or request a change right away; uses more of your limits)': '발언마다 다른 참가자가 끼어들 수 있게 (바로 지적하거나 수정을 요청해요. 한도를 더 씁니다)',
     // ollama
     'Model': '모델',
     'Models': '모델',

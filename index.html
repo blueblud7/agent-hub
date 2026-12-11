@@ -166,6 +166,7 @@
         <label class="small-field"><span data-i18n="Rounds">Rounds</span><input name="rounds" type="number" min="1" max="5" value="2"></label>
       </div>
       <label class="only-build"><span data-i18n="Verify command (run by Agent Hub after each build; optional)">Verify command (run by Agent Hub after each build; optional)</span><input name="verify" placeholder="python3 -m pytest -q"></label>
+      <label class="check only-talk"><input type="checkbox" name="interject" checked> <span data-i18n="Let the others interject after each turn (they can correct or request a change right away; uses more of your limits)">Let the others interject after each turn (they can correct or request a change right away; uses more of your limits)</span></label>
       <label class="check only-build"><input type="checkbox" name="worktree"> <span data-i18n="Build in a new git worktree (its own branch)">Build in a new git worktree (its own branch)</span></label>
       <label class="check only-build"><input type="checkbox" name="allowEdits"> <span data-i18n="Allow the builder to edit files in the workspace">Allow the builder to edit files in the workspace</span></label>
       <div class="plist-head"><span data-i18n="Participants">Participants</span><span class="spacer"></span><button type="button" class="sm" id="p-add" data-i18n="＋ Add">＋ Add</button></div>

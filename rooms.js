@@ -11,7 +11,7 @@ const MODE_HELP = {
 const ROLES = { roundtable: ['debater'], build: ['planner', 'builder', 'reviewer'], chat: ['member'], talk: ['voice'] };
 const roomMsgs = new Map();   // room id -> Map(msg id -> msg)
 
-const roomCfg = s => ({ verify: s.verify, id: s.id, name: s.name, mode: s.mode, task: s.task, cwd: s.cwd, rounds: s.rounds, allowEdits: s.allowEdits, participants: s.participants });
+const roomCfg = s => ({ verify: s.verify, id: s.id, name: s.name, mode: s.mode, task: s.task, cwd: s.cwd, rounds: s.rounds, allowEdits: s.allowEdits, interject: s.interject, participants: s.participants });
 const roomMeta = s => `${t(MODE_LABEL[s.mode] || s.mode)} · ${s.participants.map(p => p.name).join(', ')}`;
 
 function roomPreview(id) {
@@ -98,7 +98,7 @@ function upsertMsg(id, m) {
   if (m.kind === 'note') { node.innerHTML = `<div class="m-note">${esc(m.text)}</div>`; }
   else if (m.kind === 'check') { node.style.setProperty('--c', m.ok ? 'var(--working)' : 'var(--dead)'); node.innerHTML = `<pre class="m-check">${esc(m.text)}</pre>`; }
   else node.innerHTML = `
-    <div class="m-head"><i></i><b>${esc(m.from)}</b>${m.role && !['member', 'user', 'debater', 'voice'].includes(m.role) ? `<span class="m-role">${esc(t(m.role))}</span>` : ''}${m.next ? `<span class="m-next">→ ${esc(m.next === 'END' ? t('proposes to end') : m.next)}</span>` : ''}
+    <div class="m-head"><i></i><b>${esc(m.from)}</b>${m.role && !['member', 'user', 'debater', 'voice'].includes(m.role) ? `<span class="m-role">${esc(t(m.role))}</span>` : ''}${m.interject ? `<span class="m-next cut">${esc(t('interjects'))}</span>` : ''}${m.next ? `<span class="m-next">→ ${esc(m.next === 'END' ? t('proposes to end') : m.next)}</span>` : ''}
       ${m.status === 'streaming' ? `<span class="m-live">${esc(t('thinking…'))}</span>` : ''}<span class="spacer"></span>
       ${m.cost ? `<span class="muted" title="${esc(t('Estimate at API prices, reported by Claude Code. On a subscription plan this is not charged; it only shows how much usage the room consumed.'))}">≈ $${m.cost.toFixed(3)}</span>` : ''}<span class="muted">${new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
     ${m.tools?.length ? `<div class="m-tools">${m.tools.slice(-6).map(x => `<span>⚙ ${esc(x)}</span>`).join('')}</div>` : ''}
@@ -198,6 +198,7 @@ function syncMode() {
   rform.querySelectorAll('#mode-seg button').forEach(b => b.classList.toggle('active', b.dataset.mode === rmode));
   $('#mode-help').textContent = t(MODE_HELP[rmode]);
   rform.querySelectorAll('.only-build').forEach(n => (n.hidden = rmode !== 'build'));
+  rform.querySelectorAll('.only-talk').forEach(n => (n.hidden = rmode !== 'talk'));
   rform.rounds.closest('label').hidden = rmode === 'chat';
   const talk = rmode === 'talk';
   rform.rounds.max = talk ? 40 : 5; rform.rounds.min = talk ? 2 : 1;
@@ -223,7 +224,7 @@ function openRoomDialog(existing) {
   syncMode();
   if (e) {
     rform.name.value = e.name || ''; rform.task.value = e.task || ''; rform.cwd.value = e.cwd || '';
-    rform.rounds.value = e.rounds || 2; rform.allowEdits.checked = !!e.allowEdits; rform.verify.value = e.verify || '';
+    rform.rounds.value = e.rounds || 2; rform.allowEdits.checked = !!e.allowEdits; rform.interject.checked = e.interject !== false; rform.verify.value = e.verify || '';
   }
   applyStaticI18n(rdlg); rdlg.showModal(); rform.name.focus();
 }
@@ -239,7 +240,7 @@ rdlg.addEventListener('close', () => {
   if (rmode === 'build' && !plist.some(p => p.role === 'builder')) return alert(t('Build mode needs a builder'));
   if (rmode === 'build' && plist.some(p => p.role === 'builder' && (p.kind === 'ollama' || p.host))) return alert(t('The builder must be a local Claude Code, Codex, agy or Cursor (it edits the workspace)'));
   const s = {
-    id: editingRoomId || uid(), kind: 'room', mode: rmode, task, cwd: f.cwd.value.trim(), verify: rmode === 'build' ? f.verify.value.trim() : '', rounds: Number(f.rounds.value) || 2, allowEdits: f.allowEdits.checked,
+    id: editingRoomId || uid(), kind: 'room', mode: rmode, task, cwd: f.cwd.value.trim(), verify: rmode === 'build' ? f.verify.value.trim() : '', rounds: Number(f.rounds.value) || 2, interject: f.interject.checked, allowEdits: f.allowEdits.checked,
     participants: plist.map(p => ({ ...p })),
     name: f.name.value.trim() || `${t(MODE_LABEL[rmode]).replace(/^\S+\s/, '')} · ${task.slice(0, 24) || plist.map(p => p.name).join(', ')}`,
   };
