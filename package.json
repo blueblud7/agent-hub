@@ -2,13 +2,14 @@
   "name": "agent-hub",
   "productName": "Agent Hub",
   "version": "0.1.0",
-  "description": "One window for Claude Code, Codex, agy and Ollama — local, SSH and web — with an inbox and multi-agent rooms",
+  "description": "One window for Claude Code, Codex, agy and Ollama \u2014 local, SSH and web \u2014 with an inbox and multi-agent rooms",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "dev": "AGENT_HUB_DEBUG=1 electron .",
-    "build": "node scripts/build.js"
+    "build": "node scripts/build.js",
+    "docs:pdf": "electron scripts/tutorial-pdf.js"
   },
   "keywords": [
     "claude-code",

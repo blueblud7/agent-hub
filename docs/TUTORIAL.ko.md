@@ -14,6 +14,8 @@
 - [실습 7. 에이전트 로그인 (Agents & accounts)](#실습-7-에이전트-로그인-agents--accounts)
 - [실습 8. 작업을 브랜치로 나누고 변경 내용 확인하기 (Git)](#실습-8-작업을-브랜치로-나누고-변경-내용-확인하기-git)
 - [실습 9. 휴대폰에서 카드에 답하기](#실습-9-휴대폰에서-카드에-답하기)
+- [실습 10. 파일·이미지·Markdown·PDF 보기 (Files)](#실습-10-파일이미지markdownpdf-보기-files)
+- [실습 11. 설정과 화면 모드](#실습-11-설정과-화면-모드)
 - [하루 사용 루틴 예시](#하루-사용-루틴-예시)
 - [자주 막히는 곳](#자주-막히는-곳)
 - [단축키](#단축키)
@@ -43,6 +45,14 @@ npm start
 ```
 
 다음부터는 `cd ~/projects/agent-hub && npm start`만 하면 됩니다.
+
+**더블클릭으로 여는 앱으로 만들기** (선택):
+
+```bash
+cd ~/projects/agent-hub && npm run build
+```
+
+`dist/` 폴더에 생긴 **Agent Hub.app**을 응용 프로그램 폴더로 옮기면 Launchpad나 Spotlight에서 열 수 있어요. 빌드한 앱과 `npm start`는 같은 세션·설정을 씁니다. 빌드한 앱은 스스로 업데이트하지 않으니, 새 버전을 받으려면 `git pull && npm install && npm run build` 후 다시 옮기세요.
 
 필요한 것: Node 20 이상, 쓰려는 에이전트 CLI(`claude`, `codex`, `agy`, `ollama`). 서버를 쓸 거면 서버에 `tmux`가 있으면 좋아요(없어도 동작은 함).
 
@@ -82,6 +92,7 @@ npm start
 - 앱을 끄거나 와이파이가 끊겨도 **서버의 작업은 계속**돼요.
 - 다시 켜서 **▶ Start**를 누르면 **하던 화면 그대로** 이어집니다.
 - tmux 없이 연 세션(또는 다른 터미널에서 그냥 띄운 claude)은 접속이 끊기면 같이 꺼지고, 다른 곳에서 붙을 수 없어요.
+- **이 Mac의 세션도 똑같이** tmux로 유지할 수 있어요. 새 세션 창의 **Keep alive in tmux**가 Local에도 있고, 켜 두면 앱을 닫아도 에이전트가 계속 돕니다(Mac에 tmux가 설치돼 있어야 해요).
 
 ### ④ 협업 룸 = 에이전트끼리 회의실
 Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토하게/코드를 만들고 리뷰하게** 하는 곳입니다. 실습 5에서 다뤄요.
@@ -143,6 +154,14 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 
 <p align="center"><img src="img/add-server-key.png" width="640" alt="키 로그인이 아직 없는 서버: Set up key login 으로 한 번만 설정"><br><sub>키 로그인이 아직 없는 서버: Set up key login 으로 한 번만 설정</sub></p>
 
+### 서버 목록에서 할 수 있는 것
+
+<p align="center"><img src="img/discover-servers.png" width="620" alt="서버 목록: 이 Mac과 서버들, 계정마다 수정(✎)·삭제(🗑)"><br><sub>서버 목록: 이 Mac과 서버들, 계정마다 수정(✎)·삭제(🗑)</sub></p>
+
+- **This Mac**: 이 Mac에서 돌고 있는 tmux 세션과 에이전트를 보여 줘요. 로컬 tmux 세션은 **Open**으로 바로 붙습니다.
+- **✎ / 🗑**: 계정 이름 옆 버튼으로 `~/.ssh/config`의 그 항목을 고치거나 지워요. 바꾸기 전에 `config.agenthub-bak`으로 백업합니다.
+- **Use Tailscale address**: 서버가 Tailscale에 올라와 있으면 스캔 결과 맨 위에 이 버튼이 떠요. 누르면 주소를 Tailscale 주소로 바꿔서, 집이나 회사 네트워크를 벗어나도 접속돼요(Mac에서 Tailscale이 켜져 있어야 함).
+
 ### 둘러보기 화면 읽는 법
 
 위 화면의 각 표시는 이런 뜻이에요.
@@ -188,7 +207,10 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 > 💡 한 폴더에서 claude를 여러 개 돌렸다면(예: `analysis` 5개) 어느 프로세스가 어느 대화인지 앱이 정확히 구분하지 못해요. **제목을 보고** 고르세요.
 
 ### 앱을 껐다 켰을 때
-서버 세션 타일에 **▶ Start**가 보입니다. 누르면 서버의 tmux에 다시 붙어서 **하던 화면 그대로** 나와요. 그동안 서버에서는 계속 일하고 있었습니다.
+앱을 열면 세션들이 **자동으로 다시 시작**돼요. 서버 세션은 서버의 tmux에 다시 붙어서 **하던 화면 그대로** 나옵니다. 그동안 서버에서는 계속 일하고 있었어요.
+
+- 이 Mac의 Claude Code 세션은 그 폴더의 **마지막 대화를 이어서** 열어요(tmux로 유지한 세션은 화면까지 그대로).
+- 자동 시작을 원하지 않으면 **Settings → When the app opens**에서 끄세요. 그러면 타일에 **▶ Start**가 보이고, 눌러야 붙습니다.
 
 ---
 
@@ -274,11 +296,12 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 
 왼쪽 아래 **USAGE LEFT**.
 
-<p align="center"><img src="img/usage.png" width="260" alt="남은 한도: 숫자는 남은 비율, 빨강은 거의 다 씀"><br><sub>남은 한도: 숫자는 남은 비율, 빨강은 거의 다 씀</sub></p>
+<p align="center"><img src="img/usage.png" width="300" alt="남은 한도: 계정마다 링 하나, 마우스를 올리면 상세"><br><sub>남은 한도: 계정마다 링 하나, 마우스를 올리면 상세</sub></p>
 
 
-- 숫자는 **남은** 비율. 🔴 빨강(10% 이하) / 🟡 노랑 / 🟢 초록
-- 마우스를 올리면 **초기화 시각**이 나와요.
+- **계정마다 링 하나**예요. 가운데 숫자는 그 계정에서 **가장 빠듯한 한도의 남은 비율**입니다. 🔴 빨강(10% 이하) / 🟡 노랑 / 🟢 초록
+- 링에 마우스를 올리면 그 계정의 **모든 한도와 초기화 시각**이 나와요.
+- 같은 계정을 여러 곳(이 Mac, 서버)에서 쓰면 **링 하나로 묶고** `×2`처럼 표시해요. 어디서 쓰는지는 상세에 나옵니다.
 - 15분마다 자동 갱신, **⟳**로 즉시 갱신
 - 서버 계정의 한도도, 그 서버에 세션이나 룸 참가자가 있으면 같이 표시돼요.
 
@@ -296,6 +319,15 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 - 위쪽 **Where**에서 서버 계정을 고르면 그 서버에서 로그인할 수 있어요.
 - "Signed in (not verified)"는 로그인 파일은 있지만 실제로 유효한지 확인하지 못했다는 뜻이에요.
 - 로그아웃된 에이전트가 있으면 사이드바의 Agents & accounts 옆에 노란 점이 떠요.
+
+**내 에이전트 추가하기**: 목록에 없는 CLI도 붙일 수 있어요. 창 맨 아래 **Open agents folder**를 누르면 폴더가 열리고, 예시 파일 `example.json.sample`이 있어요. 복사해서 `이름.json`으로 저장하고 앱을 다시 열면 됩니다. `id`, `label`, `run`만 필수예요.
+
+```json
+{ "id": "my-agent", "label": "My Agent", "run": "my-agent",
+  "login": "my-agent login", "mark": "MA", "color": "#8b5cf6" }
+```
+
+추가한 에이전트는 New session 목록과 이 창에 나타나요(위 화면의 Grok Build가 그렇게 추가한 예시). 협업 룸과 남은 한도는 내장 에이전트만 됩니다. MCP 서버나 플러그인은 여기서 따로 연결하지 않아요. 세션이 각 CLI를 그대로 실행하므로, 각 CLI에 설정해 둔 것이 그대로 동작합니다.
 
 세션이나 룸을 만든 뒤 고치고 싶으면 타일 위쪽의 **✎**를 누르세요. 이름·폴더·서버·참가자를 바꿀 수 있어요.
 
@@ -329,6 +361,42 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 
 > 🔒 링크를 아는 사람은 누구나 답할 수 있고, Wi-Fi에서는 암호화되지 않아요. 믿을 수 있는 네트워크나 Tailscale 링크를 쓰고, 링크가 샜다 싶으면 **Make a new link**로 바꾸세요. 기본은 꺼져 있어요.
 
+## 실습 10. 파일·이미지·Markdown·PDF 보기 (Files)
+
+**목표**: 에이전트가 만든 파일을 앱을 떠나지 않고 확인하기
+
+1. 세션 타일 위쪽의 **🗂** 버튼을 누르면 그 세션의 작업 폴더가 열려요.
+2. 왼쪽에서 폴더를 탐색하고, 파일을 누르면 오른쪽에 미리보기가 나옵니다.
+
+<p align="center"><img src="img/files.png" width="640" alt="Files: 왼쪽은 폴더, 오른쪽은 미리보기 (Markdown은 꾸며서 표시)"><br><sub>Files: 왼쪽은 폴더, 오른쪽은 미리보기 (Markdown은 꾸며서 표시)</sub></p>
+
+| 파일 | 어떻게 보이나 |
+|---|---|
+| 텍스트·코드 | 원문 그대로 (400KB까지) |
+| 이미지 (PNG, JPEG, GIF, WebP, SVG) | 그림과 크기 (6MB까지) |
+| Markdown | 제목·표·코드·체크리스트를 꾸며서 표시. **Source**로 원문 전환. 문서 안의 상대 경로 이미지와 링크도 동작 |
+| PDF | 페이지 썸네일과 확대·축소가 되는 뷰어 (25MB까지) |
+
+- **이 Mac의 세션과 리눅스 서버 세션 모두** 돼요. 서버 파일은 SSH로 읽어 옵니다.
+- **Send path to session**: 그 파일 경로를 세션 입력창에 넣어 줘요. 이어서 "이 파일 설명해 줘"처럼 물으면 됩니다.
+- 읽기 전용이에요. 파일을 고치거나 지우지 않습니다.
+
+> 🔒 Markdown 파일 안에 스크립트가 있어도 실행되지 않고, 외부 서버의 이미지는 불러오지 않아요. 웹 링크는 기본 브라우저로 열립니다.
+
+## 실습 11. 설정과 화면 모드
+
+왼쪽 아래 **⚙ Settings** (단축키 ⌘,).
+
+<p align="center"><img src="img/settings.png" width="420" alt="Settings: 언어, 화면 모드, 알림, 세션 기본값, 연결, 업데이트"><br><sub>Settings: 언어, 화면 모드, 알림, 세션 기본값, 연결, 업데이트</sub></p>
+
+- **Appearance**: System(맥 설정을 따라감) / Light / Dark. 라이트 모드에서는 테마를 따로 고르지 않은 터미널도 밝게 바뀌고, 직접 고른 테마는 그대로예요.
+- **Attention**: 자동 전환(Auto-follow), 데스크톱 알림
+- **Sessions**: 새 세션을 기본으로 tmux에 유지할지, 새 로컬 세션을 git worktree에서 시작할지
+- **When the app opens**: 세션 자동 시작, 로컬 대화 이어서 열기
+- **Connections**: 에이전트·계정, 휴대폰 인박스, 훅 포트
+
+<p align="center"><img src="img/light.png" width="640" alt="라이트 모드: 테마를 고르지 않은 터미널은 밝게, 직접 고른 테마(오른쪽)는 그대로"><br><sub>라이트 모드: 테마를 고르지 않은 터미널은 밝게, 직접 고른 테마(오른쪽)는 그대로</sub></p>
+
 ## 하루 사용 루틴 예시
 
 1. **아침**: `npm start` → 어제 서버 세션들 **▶ Start**로 다시 붙기 (서버에서는 밤새 계속 일했음)
@@ -349,7 +417,8 @@ Claude, Codex, agy, Ollama를 한 방에 넣고 **같이 답하게/서로 검토
 | ⚠️ Login expired 카드 | 그 계정의 Claude 로그인이 만료됨 → 그 타일에서 `/login` |
 | "trust this folder?" 카드 | 처음 쓰는 폴더 → 카드에서 **Yes, I trust this folder** (Enter만 누르면 종료돼요) |
 | Ollama "not running" | **Start Ollama** 버튼, 또는 터미널에서 `ollama serve` |
-| 서버가 Connection failed | 키 로그인 안 됨 → **Add server**의 **Set up key login**, 또는 `ssh-copy-id 이름` |
+| 서버가 Connection failed | 키 로그인 안 됨 → 스캔 결과의 **Set up key login**(비밀번호를 한 번 입력) 또는 **Log in with password** |
+| No route to host (터미널에서는 접속됨) | macOS가 앱의 로컬 네트워크 접근을 막은 경우예요 → 에러 밑의 **Open Local Network settings**에서 Agent Hub를 허용. 서버를 Tailscale 주소로 바꾸면 이 권한이 필요 없어요. |
 | 서버 Ollama가 느림 | GPU 없는 서버는 CPU로 돌아 느리고 서버에 부하를 줘요 |
 | 룸을 멈췄는데 서버에서 계속 돎 | 원격 에이전트는 현재 응답을 끝내고 멈춰요 (알려진 제한) |
 | 앱 업데이트 | 새 버전이 나오면 사이드바 위에 **⬆ Update available** 배너가 떠요 → **Install update** (앱은 계속 켜져 있고, 다음에 열 때 적용. 바로 적용하려면 **Restart now**). 바로 확인하려면 사이드바 맨 아래 ⟳. (직접 하려면 `git pull && npm install`) |
