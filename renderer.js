@@ -974,12 +974,21 @@ async function probe(hn) {
         const panel = el('div', 'resume-panel');
         panel.hidden = true;
         const convos = r.convos.filter(c => c.cwd === p.cwd);
-        panel.innerHTML = `<label class="check small"><input type="checkbox" checked> ${esc(t('Stop the original process ({tty}) first — two processes writing one conversation can conflict', { tty: p.tty }))}</label>` +
-          convos.map((c, i) => `<button type="button" class="convo" data-cid="${esc(c.id)}"><span>↻ ${esc(c.title || c.id.slice(0, 8))}</span><span class="muted small">${esc(agoMs(c.mtime))}${i === 0 ? ' · ' + esc(t('most recent')) : ''}</span></button>`).join('');
+        // The desktop app's own sessions are never stopped from here: that would break the session in the app.
+        const stopRow = p.desktop
+          ? `<div class="muted small resume-note">${esc(t('Started by the Claude desktop app, so it keeps running. Pick a conversation that is not in use.'))}</div>`
+          : `<label class="check small"><input type="checkbox" checked> ${esc(t('Stop the original process ({tty}) first — two processes writing one conversation can conflict', { tty: p.tty }))}</label>`;
+        const whoHas = c => c.open.desktop ? t('the Claude desktop app') : t('another process (pid {pid})', { pid: c.open.pid });
+        panel.innerHTML = stopRow +
+          convos.map((c, i) => `<button type="button" class="convo${c.open ? ' in-use' : ''}" data-cid="${esc(c.id)}"><span>↻ ${esc(c.title || c.id.slice(0, 8))}</span><span class="muted small">${c.open ? `<span class="chip-use" title="${esc(t('Open in {who} right now', { who: whoHas(c) }))}">${esc(t('In use'))}</span> ` : ''}${esc(agoMs(c.mtime))}${i === 0 ? ' · ' + esc(t('most recent')) : ''}</span></button>`).join('');
         rb.onclick = () => { panel.hidden = !panel.hidden; };
         panel.querySelectorAll('[data-cid]').forEach(b => b.onclick = async () => {
           const c = convos.find(x => x.id === b.dataset.cid);
-          if (panel.querySelector('input').checked) {
+          const stop = !!panel.querySelector('input')?.checked;
+          // In use, and stopping this row's process would not free it → ask before opening it twice.
+          if (c.open && !(stop && c.open.rowPid === String(p.pid)) &&
+              !confirm(t('This conversation is open in {who} right now. Opening it here as well can mix up the two. Open it anyway?', { who: whoHas(c) }))) return;
+          if (stop) {
             b.disabled = true;
             const ok = await window.hub.remoteKill(r.alias, p.pid);
             if (!ok && !confirm(t('Could not stop the original process. Resume anyway?'))) { b.disabled = false; return; }

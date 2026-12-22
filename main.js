@@ -38,6 +38,7 @@ const Files = require('./lib/files');
 const WinSsh = require('./lib/winssh');
 const Agents = require('./lib/agents');
 const GitFlow = require('./lib/gitflow');
+const ClaudeSessions = require('./lib/claude-sessions');
 // AGENT_HUB_SSH_CONFIG points a test instance at another config file (passed to ssh with -F).
 const SSH_CONFIG = process.env.AGENT_HUB_SSH_CONFIG || path.join(os.homedir(), '.ssh', 'config');
 const SSH_F = process.env.AGENT_HUB_SSH_CONFIG ? ['-F', SSH_CONFIG] : [];
@@ -190,21 +191,29 @@ function hooksFile() {
 }
 
 // Claude Code keeps one folder of conversations per working directory (path with non-alphanumerics → "-").
-function hasClaudeConversation(cwd) {
+// Continue the last one only when no other program (another terminal, the Claude desktop app) has it open:
+// two processes appending to one conversation can interleave.
+const pidAlive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+function claudeContinuePlan(cwd) {
   try {
-    const dir = path.join(os.homedir(), '.claude', 'projects', fs.realpathSync(path.resolve(cwd || os.homedir())).replace(/[^A-Za-z0-9]/g, '-'));
-    return fs.readdirSync(dir).some(f => f.endsWith('.jsonl'));
-  } catch { return false; }
+    const real = fs.realpathSync(path.resolve(cwd || os.homedir()));
+    return ClaudeSessions.continuePlan(os.homedir(), real, pidAlive);
+  } catch { return { continue: false, reason: 'none' }; }
 }
 function agentCommand(s, remote) {
   switch (s.agent) {
     case 'claude': {
       let resume = /^[0-9a-f-]{36}$/i.test(s.resume || '') ? ` --resume ${s.resume}` : '';
-      if (!resume && !remote && s.continueLast && hasClaudeConversation(s.cwd)) resume = ' --continue';
+      let note = '';
+      if (!resume && !remote && s.continueLast) {
+        const plan = claudeContinuePlan(s.cwd);
+        if (plan.continue) resume = ` --resume ${plan.id}`;
+        else if (plan.reason === 'open') note = `echo ${sq('Agent Hub: the last conversation in this folder is open in another program, so this is a new one.')}; sleep 2; `;   // Claude takes over the screen, so leave the line up briefly
+      }
       // remote: pass the settings as base64 to avoid nested quoting and copying a file to the server
       return remote
         ? `claude${resume} --settings "$(echo ${hookB64} | base64 -d)"`
-        : `claude${resume} --settings ${sq(hooksFile())}`;
+        : `${note}claude${resume} --settings ${sq(hooksFile())}`;
     }
     case 'codex': return 'codex';
     case 'agy': return 'agy';
@@ -300,8 +309,19 @@ for p in $pids; do
 done
 command -v python3 >/dev/null 2>&1 && python3 - <<'PYEOF' 2>/dev/null
 # Recent Claude conversations for each folder a claude process runs in (title from the file head).
-import os, re, json, glob
+import os, re, json, glob, subprocess
 cwds = set()
+# ~/.claude/sessions/<pid>.json says which conversation each running claude has open
+for f in glob.glob(os.path.expanduser('~/.claude/sessions/[0-9]*.json')):
+    try:
+        d = json.load(open(f)); pid = int(d['pid']); sid = str(d.get('sessionId', ''))
+        if not re.match(r'^[0-9a-f-]{36}$', sid): continue
+        os.kill(pid, 0)
+        ps = subprocess.check_output(['ps', '-o', 'ppid=,args=', '-p', str(pid)]).decode(errors='ignore').strip().split(None, 1)
+        if len(ps) < 2 or 'claude' not in ps[1]: continue
+        if d.get('cwd'): cwds.add(d['cwd'])
+        print('@O|%d|%s|%s|%s' % (pid, ps[0], sid, ps[1].replace('|', '/')[:300]))
+    except Exception: pass
 for d in glob.glob('/proc/[0-9]*'):
     try:
         if os.stat(d).st_uid != os.getuid(): continue
@@ -358,8 +378,12 @@ async function probeAlias(alias) {
     if (f[0] === '@HAS' && r.has) { const a = Agents.LIST.find(x => x.bin === f[1]); if (a) r.has[a.id] = true; }
     if (f[0] === '@R') (r.convos ||= []).push({ cwd: f[1], id: f[2], mtime: Number(f[3]) * 1000, title: f.slice(4).join('|') });
     if (f[0] === '@S') r.tmux.push({ name: f[1], attached: Number(f[2]), cmd: f[3], cwd: f[4], activity: Number(f[5]) });
-    if (f[0] === '@P') r.procs.push({ pid: f[1], tty: f[2], etime: f[3], inTmux: f[4] === '1', cwd: f[5], args: f.slice(6).join('|') });
+    if (f[0] === '@P') { const args = f.slice(6).join('|'); r.procs.push({ pid: f[1], tty: f[2], etime: f[3], inTmux: f[4] === '1', cwd: f[5], args, desktop: ClaudeSessions.isDesktopArgs(args) }); }
+    if (f[0] === '@O') (r.opens ||= []).push({ pid: f[1], ppid: f[2], sessionId: f[3], desktop: ClaudeSessions.isDesktopArgs(f.slice(4).join('|')) });
   }
+  // mark conversations that a running process has open ("in use"), and whether that is the desktop app
+  if (r.convos) r.convos = ClaudeSessions.annotate(r.convos, r.opens || [], r.procs);
+  delete r.opens;
   return r;
 }
 
@@ -741,7 +765,13 @@ ipcMain.handle('init', () => ({ sessions: loadSessions(), hosts: sshHosts(), por
 // Stop a process the user chose in server discovery (their own account; pid must be numeric).
 ipcMain.handle('remote:kill', (_e, { host, pid }) => new Promise(res => {
   if (!/^\d+$/.test(String(pid))) return res(false);
-  if (host === LOCAL) { try { process.kill(Number(pid)); return res(true); } catch { return res(false); } }
+  if (host === LOCAL) {
+    try {
+      const args = require('child_process').execFileSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' });
+      if (ClaudeSessions.isDesktopArgs(args)) return res(false);      // the desktop app's own session
+      process.kill(Number(pid)); return res(true);
+    } catch { return res(false); }
+  }
   if (!validHost(host)) return res(false);
   detectOs(host).then(os => os === 'windows'
     ? remoteScript(host, 'windows', `Stop-Process -Id ${Number(pid)} -ErrorAction Stop; 'ok'`).then(r => res(r.out.includes('ok')))
