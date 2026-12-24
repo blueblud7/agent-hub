@@ -6,14 +6,31 @@
 
 ![Agent Hub](docs/screenshot.png)
 
-> 상태: **alpha**, 개발자용. 요구 사항: Node 20+, macOS(테스트됨)/Linux, 원격 서버의 tmux, 사용하는 에이전트 CLI.
+> 상태: **beta**, 개발자용. 요구 사항: Node 20+, macOS(테스트됨)/Linux, 원격 서버의 tmux, 사용하는 에이전트 CLI.
 
 Claude Code · Codex · agy · SSH 원격 세션 · claude.ai 같은 웹 세션을 한 화면에서.
 
+## 설치
+
+**다운로드 (macOS).** [최신 릴리스](https://github.com/blueblud7/agent-hub/releases/latest)에서 `Agent-Hub-<버전>-mac-arm64.zip`(Apple Silicon) 또는 `-mac-x64.zip`(Intel)을 받아 압축을 풀고 **Agent Hub**를 응용 프로그램 폴더로 옮기세요.
+
+아직 Apple 공증을 받지 않아서 처음 열 때 macOS가 막습니다. 한 번 열어 본 뒤 **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 누르세요. 또는 터미널에서:
+
 ```bash
+xattr -dr com.apple.quarantine "/Applications/Agent Hub.app"
+```
+
+같은 네트워크의 서버에 처음 접속할 때 macOS가 **로컬 네트워크** 접근을 묻습니다. 허용하지 않으면 "No route to host"가 나요. 새 릴리스가 나오면 앱이 알려 줍니다.
+
+**소스에서 실행.** git으로 스스로 업데이트합니다.
+
+```bash
+git clone https://github.com/blueblud7/agent-hub && cd agent-hub
 npm install
 npm start
 ```
+
+**필요한 것:** 쓰려는 에이전트 CLI(`claude`, `codex`, `agy`, `cursor-agent`, `ollama` 등), 그리고 앱을 꺼도 세션을 유지하려면 `tmux`(이 Mac과 서버). 소스에서 실행하려면 Node 20 이상. 바뀐 내용은 [CHANGELOG](CHANGELOG.md)에 있어요.
 
 ## 테스트 완료 항목 (실제 환경)
 - 로컬 Claude Code: 폴더 신뢰 프롬프트 감지 → 카드 버튼으로 선택 → 브로드캐스트 프롬프트 → 권한 요청 카드(`Write · notes.txt — 권한 요청`, 옵션 3개) → 카드에서 승인 → 파일 생성 → 완료 카드

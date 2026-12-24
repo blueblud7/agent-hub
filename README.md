@@ -7,16 +7,31 @@ Instead of hopping between terminals, sessions that need you show up as **cards 
 
 [한국어](README.ko.md) · **[Tutorial (한국어)](docs/TUTORIAL.ko.md)**
 
-![Agent Hub: a roundtable room, a Claude Code permission prompt answered from the inbox, an Ollama session and the usage panel](docs/screenshot.png)
+![Agent Hub: a Claude Code session, a roundtable room between agy and Codex, inbox cards for both, and the usage rings](docs/screenshot.png)
+
+## Install
+
+**Download (macOS).** Get `Agent-Hub-<version>-mac-arm64.zip` (Apple Silicon) or `-mac-x64.zip` (Intel) from the [latest release](https://github.com/blueblud7/agent-hub/releases/latest), unzip, and move **Agent Hub** to Applications.
+
+The download is not notarized by Apple yet, so macOS blocks the first launch. Open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. Or clear the download flag yourself:
 
 ```bash
+xattr -dr com.apple.quarantine "/Applications/Agent Hub.app"
+```
+
+The first time the app reaches a server on your network, macOS asks for **Local Network** access; allow it, or LAN hosts fail with "No route to host". The app tells you when a newer release is out.
+
+**From source (macOS, Linux untested).** Updates itself from git.
+
+```bash
+git clone https://github.com/blueblud7/agent-hub && cd agent-hub
 npm install
 npm start
 ```
 
-**Requirements:** Node 20+, macOS (tested) or Linux, `tmux` on servers you want to reattach to, and whichever agent CLIs you use (`claude`, `codex`, `agy`, `ollama`) on your `PATH`. Remote hosts come from `~/.ssh/config` and use key-based auth.
+**Requirements:** the agent CLIs you use (`claude`, `codex`, `agy`, `cursor-agent`, `ollama`, …) on your `PATH`, and `tmux` wherever sessions should outlive the app (this Mac and your servers). Servers come from `~/.ssh/config` and use key-based login. Running from source needs Node 20+.
 
-> Status: **alpha**, built for developers. Agent CLIs change their screens often; see *Development* for how to keep the screen tests up to date.
+> Status: **beta**, built for developers. See the [changelog](CHANGELOG.md). Agent CLIs change their screens often; see *Development* for how to keep the screen tests up to date.
 
 ## Features
 
@@ -108,9 +123,10 @@ Password-only accounts: **Log in with password** opens a terminal for a one-time
 
 ## Build an app
 ```bash
-npm run build      # → dist/Agent Hub-darwin-arm64/Agent Hub.app (drag it to Applications)
+npm run build      # for this Mac → dist/Agent Hub-darwin-arm64/Agent Hub.app (drag it to Applications)
+npm run dist       # for other people → dist/Agent-Hub-<version>-mac-{arm64,x64}.zip with checksums
 ```
-The built app and `npm start` share sessions and settings. The first time it reaches a server on your network, macOS asks to allow **Local Network** access; until you allow it (System Settings → Privacy & Security → Local Network) LAN hosts fail with "No route to host". The build signs with a certificate from your keychain when one exists, so the permission survives rebuilds. It is unsigned (for your own machine) and has no self-update: pull and build again to update it.
+The built app and `npm start` share sessions and settings. `npm run build` signs with a certificate from your keychain when one exists, so the Local Network permission survives rebuilds. `npm run dist` signs ad-hoc so nothing personal ends up in the download; set `AGENT_HUB_SIGN` to a "Developer ID Application" identity and `AGENT_HUB_NOTARY_PROFILE` to a `notarytool` keychain profile to sign and notarize instead (that path is untested). Pushing a tag `vX.Y.Z` makes GitHub Actions build the zips and attach them to a draft release.
 
 ## Free talk rooms
 
@@ -146,6 +162,8 @@ Agent Hub checks GitHub on start and every 6 hours. When there are new commits, 
 
 Manual update: `git pull && npm install`.
 
+The downloaded app cannot update itself: it checks GitHub for a newer release, shows a banner, and **Download** opens the release page. Replace the app in Applications; sessions and settings stay. Report security issues as described in [SECURITY.md](SECURITY.md).
+
 ## Development
 ```bash
 npm test        # screen-understanding tests (no Electron needed)
@@ -155,7 +173,7 @@ Each terminal agent is understood through `lib/screen.js` (pure functions shared
 
 `AGENT_HUB_USERDATA=/tmp/hub-dev AGENT_HUB_PORT=47799 npx electron . --remote-debugging-port=9333` runs a second, isolated instance that you can drive over CDP.
 
-## Files
+## Project layout
 | | |
 |---|---|
 | `main.js` | ptys, SSH, hook server, state tracking, notifications |

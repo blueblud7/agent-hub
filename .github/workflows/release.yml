@@ -1,0 +1,37 @@
+# Builds the macOS downloads. A tag like v0.2.0 creates a DRAFT release with the zips attached;
+# nothing is public until the draft is published by hand. "Run workflow" only uploads build artifacts.
+name: release
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-hub-mac
+          path: |
+            dist/*.zip
+            dist/*.sha256
+      - name: draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## " v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.sha256 --draft --title "Agent Hub $GITHUB_REF_NAME" --notes-file notes.md

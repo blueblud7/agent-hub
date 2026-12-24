@@ -38,6 +38,16 @@ Claude Code, Codex, agy, Ollama를 **한 창에서** 돌리고, 그중 **나를 
 
 ## 1. 설치와 실행
 
+**방법 A. 앱 내려받기 (가장 쉬움)**
+
+1. [최신 릴리스](https://github.com/blueblud7/agent-hub/releases/latest)에서 내 Mac에 맞는 zip을 받아요. Apple Silicon은 `mac-arm64`, Intel은 `mac-x64`.
+2. 압축을 풀고 **Agent Hub**를 응용 프로그램 폴더로 옮겨요.
+3. 처음 열면 macOS가 막습니다(아직 Apple 공증 전이라서). **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**를 누르면 그다음부터는 그냥 열려요.
+
+새 버전이 나오면 사이드바에 배너가 뜨고, **Download**를 누르면 릴리스 페이지가 열려요.
+
+**방법 B. 소스에서 실행 (자동 업데이트)**
+
 ```bash
 git clone https://github.com/blueblud7/agent-hub ~/projects/agent-hub
 cd ~/projects/agent-hub && npm install

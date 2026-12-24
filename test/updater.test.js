@@ -66,3 +66,29 @@ test('not a git install → unsupported', async () => {
 });
 
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+// ---- built apps: release check against the GitHub API (fetch injected) ----
+const rel = (version, answer) => createUpdater({ dir: os.tmpdir(), shell: '/bin/sh', version, repo: 'o/r', fetchImpl: async url => { rel.url = url; return answer; } }).checkRelease();
+const ok = body => ({ ok: true, status: 200, json: async () => body });
+
+test('release check: newer tag → release with a link to that tag', async () => {
+  const r = await rel('0.2.0', ok({ tag_name: 'v0.3.1', body: '## New\n- one\n- two' }));
+  assert.equal(r.state, 'release'); assert.equal(r.latest, 'v0.3.1');
+  assert.equal(r.url, 'https://github.com/o/r/releases/tag/v0.3.1');
+  assert.deepEqual(r.notes, ['New', 'one', 'two']);
+  assert.equal(rel.url, 'https://api.github.com/repos/o/r/releases/latest');
+});
+test('release check: same or older tag, odd tags and no release → current', async () => {
+  assert.equal((await rel('0.2.0', ok({ tag_name: 'v0.2.0' }))).state, 'current');
+  assert.equal((await rel('0.10.0', ok({ tag_name: 'v0.9.9' }))).state, 'current');
+  assert.equal((await rel('0.2.0', ok({ tag_name: 'nightly"><x' }))).state, 'current');
+  assert.equal((await rel('0.2.0', { ok: false, status: 404 })).state, 'current');
+});
+test('release check: API trouble is reported, not thrown', async () => {
+  assert.equal((await rel('0.2.0', { ok: false, status: 403 })).state, 'error');
+  const boom = await createUpdater({ dir: os.tmpdir(), shell: '/bin/sh', version: '0.2.0', repo: 'o/r', fetchImpl: async () => { throw new Error('offline'); } }).checkRelease();
+  assert.equal(boom.state, 'error'); assert.equal(boom.error, 'offline');
+});
+test('version compare is numeric', () => {
+  assert.ok(createUpdater.newer('v0.10.0', '0.9.9')); assert.ok(!createUpdater.newer('1.0.0', '1.0.0')); assert.ok(createUpdater.newer('1.0.1', 'v1.0.0'));
+});

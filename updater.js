@@ -7,7 +7,11 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-module.exports = function createUpdater({ dir, shell }) {
+// "1.2.3" / "v1.2.3" → compare; anything unparsable counts as 0.
+const semver = v => String(v || '').replace(/^v/, '').split(/[.+-]/).slice(0, 3).map(n => parseInt(n, 10) || 0);
+const newer = (a, b) => { const x = semver(a), y = semver(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+
+module.exports = function createUpdater({ dir, shell, version = '', repo = '', fetchImpl = globalThis.fetch }) {
   const git = (args, timeout = 30000) => new Promise((res, rej) =>
     execFile('git', ['-C', dir, ...args], { timeout, maxBuffer: 4 << 20 }, (err, out, errOut) =>
       err ? rej(new Error(String(errOut || err.message).trim().split('\n').pop())) : res(String(out).trim())));
@@ -15,8 +19,26 @@ module.exports = function createUpdater({ dir, shell }) {
   // The built .app has no .git: updates there mean pulling the source and running `npm run build` again.
   const isGitInstall = () => fs.existsSync(path.join(dir, '.git'));
 
+  // A built app cannot pull: it asks GitHub for the latest release and points at the download.
+  // Only the public release API is called; nothing about this machine is sent.
+  async function checkRelease() {
+    if (!repo || !fetchImpl) return { state: 'unsupported', reason: 'not a git install' };
+    try {
+      const r = await fetchImpl(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'agent-hub' }, signal: AbortSignal.timeout(15000) });
+      if (r.status === 404) return { state: 'current', current: 'v' + version, at: Date.now() };       // no stable release yet
+      if (!r.ok) return { state: 'error', error: `GitHub answered ${r.status}`, at: Date.now() };
+      const j = await r.json();
+      const tag = String(j.tag_name || '');
+      if (!/^v?\d+\.\d+\.\d+/.test(tag) || !newer(tag, version)) return { state: 'current', current: 'v' + version, at: Date.now() };
+      return { state: 'release', current: 'v' + version, latest: tag, url: `https://github.com/${repo}/releases/tag/${encodeURIComponent(tag)}`,
+        notes: String(j.body || '').split('\n').map(l => l.replace(/^[-*#\s]+/, '').trim()).filter(Boolean).slice(0, 5).map(l => l.slice(0, 120)), at: Date.now() };
+    } catch (e) {
+      return { state: 'error', error: e.message, at: Date.now() };
+    }
+  }
+
   async function check() {
-    if (!isGitInstall()) return { state: 'unsupported', reason: 'not a git install' };
+    if (!isGitInstall()) return checkRelease();
     try {
       const upstream = await git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).catch(() => '');
       if (!upstream) return { state: 'unsupported', reason: 'branch has no upstream' };
@@ -52,5 +74,6 @@ module.exports = function createUpdater({ dir, shell }) {
     }
   }
 
-  return { check, apply, isGitInstall };
+  return { check, checkRelease, apply, isGitInstall };
 };
+module.exports.newer = newer;

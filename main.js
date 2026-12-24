@@ -479,7 +479,10 @@ function commitOf() {
 }
 ipcMain.handle('app:about', () => ({ packaged: app.isPackaged, name: PKG.productName, version: PKG.version, commit: commitOf(), electron: process.versions.electron, node: process.versions.node, links: LINKS }));
 // only our own links leave the app
-ipcMain.on('open:link', (_e, key) => { if (LINKS[key]) shell.openExternal(LINKS[key]); });
+ipcMain.on('open:link', (_e, key) => {
+  if (key === 'release') { const u = lastUpdate?.url; if (/^https:\/\/github\.com\/blueblud7\/agent-hub\/releases\/tag\/[\w.%-]+$/.test(u || '')) shell.openExternal(u); return; }
+  if (LINKS[key]) shell.openExternal(LINKS[key]);
+});
 
 function buildMenu() {
   const send = ch => () => { win?.show(); win?.webContents.send(ch); };
@@ -611,7 +614,7 @@ async function startPty(s, cols, rows) {
   const p = pty.spawn(SHELL, args, {
     name: 'xterm-256color', cols: cols || 100, rows: rows || 30,
     cwd: fs.existsSync(cwd) ? cwd : os.homedir(),
-    env: { ...process.env, AGENT_HUB_SESSION: s.id, AGENT_HUB_PORT: String(HOOK_PORT), TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+    env: { ...process.env, ...(process.env.LANG || process.env.LC_ALL || process.env.LC_CTYPE ? {} : { LANG: 'en_US.UTF-8' }), AGENT_HUB_SESSION: s.id, AGENT_HUB_PORT: String(HOOK_PORT), TERM: 'xterm-256color', COLORTERM: 'truecolor' },
   });
   ptys.set(s.id, p);
   const m = { state: 'starting', lastOut: Date.now(), lastIn: 0, workStart: 0, buf: '', hookSeen: false, focused: false, scope: s.kind === 'ssh' ? s.host : 'local' };
@@ -919,6 +922,11 @@ if (app.isPackaged) {
 }
 
 app.setName('Agent Hub');
+// An unexpected error must not take every session down with a crash dialog: note it and carry on.
+for (const ev of ['uncaughtException', 'unhandledRejection']) process.on(ev, err => {
+  try { fs.appendFileSync(path.join(app.getPath('userData'), 'error.log'), `${new Date().toISOString()} ${ev}: ${err?.stack || err}\n`); } catch {}
+  console.error(ev, err);
+});
 // One instance per data folder: a second copy could not bind the hook port and would fight over sessions.
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
@@ -933,7 +941,7 @@ app.whenReady().then(() => {
     shell: SHELL, ctl: CTL, sshF: SSH_F, rpath: RPATH, dataDir: app.getPath('userData'), detectOs,
   });
   usage = createUsage({ shell: SHELL, ctl: CTL, rpath: RPATH });
-  updater = createUpdater({ dir: __dirname, shell: SHELL });
+  updater = createUpdater({ dir: __dirname, shell: SHELL, version: PKG.version, repo: 'blueblud7/agent-hub' });
   mobile = createMobile({
     port: Number(process.env.AGENT_HUB_MOBILE_PORT || HOOK_PORT + 1), dataDir: app.getPath('userData'), lang: () => LANG,
     getState: () => win ? win.webContents.executeJavaScript('mobileState()') : Promise.resolve(null),
