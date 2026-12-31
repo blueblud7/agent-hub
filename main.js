@@ -7,6 +7,7 @@ const os = require('os');
 const http = require('http');
 const net = require('net');
 const pty = require('node-pty');
+const endPty = require('./lib/endpty');
 const createCollab = require('./collab');
 const createUsage = require('./usage');
 const createUpdater = require('./updater');
@@ -429,6 +430,7 @@ ipcMain.on('lang', (_e, l) => { LANG = l === 'ko' ? 'ko' : 'en'; });
 let collab = null;
 ipcMain.handle('room:run', (_e, { cfg, text }) => { collab.run(cfg, text); return true; });
 ipcMain.handle('room:stop', (_e, id) => { collab.stop(id); return true; });
+ipcMain.handle('room:release', (_e, id) => collab.release(id));
 ipcMain.handle('room:history', (_e, cfg) => collab.history(cfg));
 ipcMain.handle('room:clear', (_e, cfg) => collab.clear(cfg));
 ipcMain.handle('ollama:models', (_e, where) => collab.ollamaModels(where));
@@ -645,7 +647,7 @@ async function startPty(s, cols, rows) {
 function stopPty(id) {
   startGen.set(id, (startGen.get(id) || 0) + 1);
   const p = ptys.get(id);
-  if (p) { ptys.delete(id); try { p.kill(); } catch {} }
+  if (p) { ptys.delete(id); endPty(p); }
   meta.delete(id);
 }
 
@@ -721,6 +723,7 @@ ipcMain.handle('files:read', async (_e, { where, file }) => {
     if (!r.ok || r.type === 'dir') return r;
     const buf = Buffer.from(r.b64, 'base64'), out = Files.present(name, buf, r.size);
     if (out.type === 'pdf' || out.html) {   // the viewer needs a file: keep a private copy while the app runs
+      clearPreviews();   // only one preview is open at a time
       fs.mkdirSync(previewDir(), { recursive: true, mode: 0o700 });
       const tmp = path.join(previewDir(), `${crypto.randomBytes(8).toString('hex')}.${out.html ? 'html' : 'pdf'}`);
       fs.writeFileSync(tmp, buf, { mode: 0o600 });

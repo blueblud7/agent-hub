@@ -559,6 +559,16 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
     for (const h of room.ctl.active) try { h.abort?.(); } catch {}
   }
 
+  // The room's tile was closed: stop its run and drop it from memory (the saved transcript stays on disk).
+  async function release(id) {
+    const room = rooms.get(id);
+    if (!room) return true;
+    stop(id);
+    await room.running;
+    if (rooms.get(id) === room) rooms.delete(id);
+    return true;
+  }
+
   function history(cfg) {
     const room = getRoom(cfg);
     return { messages: room.messages, status: room.status, cost: room.cost };
@@ -581,5 +591,5 @@ module.exports = function createCollab({ send, notify, shell, ctl, sshF = [], rp
     for (const t of tunnels.values()) try { t.proc?.kill(); } catch {}
   }
 
-  return { run, stop, history, clear, ollamaModels, startOllama, dispose };
+  return { run, stop, release, history, clear, ollamaModels, startOllama, dispose };
 };

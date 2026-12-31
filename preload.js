@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('hub', {
   setLang: lang => ipcRenderer.send('lang', lang),
   roomRun: (cfg, text) => ipcRenderer.invoke('room:run', { cfg, text }),
   roomStop: id => ipcRenderer.invoke('room:stop', id),
+  roomRelease: id => ipcRenderer.invoke('room:release', id),
   roomHistory: cfg => ipcRenderer.invoke('room:history', cfg),
   roomClear: cfg => ipcRenderer.invoke('room:clear', cfg),
   ollamaModels: where => ipcRenderer.invoke('ollama:models', where),

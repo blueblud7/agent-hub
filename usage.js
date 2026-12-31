@@ -4,6 +4,7 @@
 // We open each CLI in a hidden terminal, run that command, render the screen with a headless
 // xterm and read the numbers. No tokens or credentials are touched, and no model call is made.
 const pty = require('node-pty');
+const endPty = require('./lib/endpty');
 const Screen = require('./lib/screen');
 const { execFile } = require('child_process');
 const { Terminal } = require('@xterm/headless');
@@ -62,7 +63,7 @@ module.exports = function createUsage({ shell, ctl, rpath, scratchDir }) {
       // CLI missing or ssh failed: report right away instead of waiting for the timeout
       p.onExit(() => setTimeout(() => done({ key, kind, host, ok: false, error: 'exited before showing usage', at: Date.now() }), 200));
       let finished = false;
-      const done = res => { if (finished) return; finished = true; clearInterval(poll); clearTimeout(kill); try { p.write('\x1b'); } catch {} setTimeout(() => { try { p.kill(); } catch {} term.dispose(); }, 300); resolve(res); };
+      const done = res => { if (finished) return; finished = true; clearInterval(poll); clearTimeout(kill); try { p.write('\x1b'); } catch {} setTimeout(() => { endPty(p); term.dispose(); }, 300); resolve(res); };
       let sent = false, startedAt = Date.now();
       const poll = setInterval(() => {
         const text = screen(term).join('\n');

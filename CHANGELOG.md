@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: every terminal the app started left two file handles open (a node-pty 1.1.0 bug), including the background usage checks. After about 500 starts macOS could not open new terminals in any app until Agent Hub quit.
+- Fixed: closing a room while it was running left its agents working in the background.
+- Closed sessions and rooms are now fully dropped from memory, and preview copies of server files are removed as the next one opens.
+
 ## 0.2.0
 
 First version with a download. Everything since the 0.1.0 alpha:

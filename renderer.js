@@ -248,7 +248,7 @@ function refit(id) {
 function removeSession(id) {
   const s = sessions.find(x => x.id === id);
   if (!confirm(t('Close "{n}"?', { n: s?.name }) + (s?.kind === 'ssh' && (s.tmux || s.attach) ? '\n' + t('(The remote tmux session keeps running on the server)') : ''))) return;
-  window.hub.stop(id);
+  if (s?.kind === 'room') { window.hub.roomRelease(id); roomMsgs.delete(id); } else window.hub.stop(id);
   const v = views.get(id);
   v?.term?.dispose();
   v?.tile.remove();
@@ -320,6 +320,7 @@ window.hub.on('hook', ({ id }) => {
   const chip = views.get(id)?.tile.querySelector('.hook-chip'); if (chip) chip.hidden = false;
 });
 window.hub.on('status', ({ id, state, detail }) => {
+  if (!views.has(id)) return;   // a late event for a session that was just closed
   const old = status.get(id) || {};
   const prev = old.state;
   const now = Date.now();
