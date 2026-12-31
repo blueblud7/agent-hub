@@ -1,7 +1,7 @@
 {
   "name": "agent-hub",
   "productName": "Agent Hub",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "One window for Claude Code, Codex, agy and Ollama — local, SSH and web — with an inbox and multi-agent rooms",
   "main": "main.js",
   "scripts": {
